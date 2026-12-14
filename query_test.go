@@ -1,4 +1,4 @@
-package query_test
+package sift_test
 
 import (
 	"strings"
@@ -19,18 +19,18 @@ func TestParse(t *testing.T) {
 	tests := []struct {
 		name    string
 		input   string
-		opts    []query.Option
+		opts    []sift.Option
 		wantErr bool
 	}{
 		{"simple parse", "state=draft", nil, false},
-		{"max length exceeded", "state=draft", []query.Option{query.WithMaxLength(5)}, true},
-		{"max length sufficient", "state=draft", []query.Option{query.WithMaxLength(100)}, false},
-		{"max length disabled", strings.Repeat("a", 1000) + "=x", []query.Option{query.WithMaxLength(0)}, false},
+		{"max length exceeded", "state=draft", []sift.Option{sift.WithMaxLength(5)}, true},
+		{"max length sufficient", "state=draft", []sift.Option{sift.WithMaxLength(100)}, false},
+		{"max length disabled", strings.Repeat("a", 1000) + "=x", []sift.Option{sift.WithMaxLength(0)}, false},
 		{"default exceeds 256", strings.Repeat("a", 300) + "=x", nil, true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			_, err := query.Parse(tt.input, tt.opts...)
+			_, err := sift.Parse(tt.input, tt.opts...)
 			if (err != nil) != tt.wantErr {
 				t.Errorf("wantErr=%v, got err=%v", tt.wantErr, err)
 			}
@@ -49,11 +49,11 @@ func TestValidate(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			expr, err := query.Parse(tt.input)
+			expr, err := sift.Parse(tt.input)
 			if err != nil {
 				t.Fatalf("parse: %v", err)
 			}
-			if err := query.Validate(expr, testFields); (err != nil) != tt.wantErr {
+			if err := sift.Validate(expr, testFields); (err != nil) != tt.wantErr {
 				t.Errorf("wantErr=%v, got err=%v", tt.wantErr, err)
 			}
 		})
@@ -72,7 +72,7 @@ func TestParseAndValidate(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			_, err := query.ParseAndValidate(tt.input, testFields)
+			_, err := sift.ParseAndValidate(tt.input, testFields)
 			if (err != nil) != tt.wantErr {
 				t.Errorf("wantErr=%v, got err=%v", tt.wantErr, err)
 			}
@@ -81,8 +81,8 @@ func TestParseAndValidate(t *testing.T) {
 }
 
 func TestDefaultMaxLength(t *testing.T) {
-	if query.DefaultMaxLength != 256 {
-		t.Errorf("DefaultMaxLength = %d, want 256", query.DefaultMaxLength)
+	if sift.DefaultMaxLength != 256 {
+		t.Errorf("DefaultMaxLength = %d, want 256", sift.DefaultMaxLength)
 	}
 }
 
@@ -90,23 +90,28 @@ func TestParse_StrictOptions(t *testing.T) {
 	tests := []struct {
 		name    string
 		input   string
-		opts    []query.Option
+		opts    []sift.Option
 		wantErr bool
 	}{
 		{"implicit AND by default", "a=1 b=2", nil, false},
-		{"explicit AND required", "a=1 b=2", []query.Option{query.WithExplicitAnd()}, true},
-		{"explicit AND written", "a=1 AND b=2", []query.Option{query.WithExplicitAnd()}, false},
+		{"explicit AND required", "a=1 b=2", []sift.Option{sift.WithExplicitAnd()}, true},
+		{"explicit AND written", "a=1 AND b=2", []sift.Option{sift.WithExplicitAnd()}, false},
 		{"operator in a value by default", "a=1+b=2", nil, false},
-		{"strict values", "a=1+b=2", []query.Option{query.WithStrictValues()}, true},
-		{"strict refuses both", "a=1 b=2", []query.Option{query.WithStrict()}, true},
-		{"strict refuses both, values", "a=1+b=2", []query.Option{query.WithStrict()}, true},
-		{"strict accepts a plain query", `a=1 AND name="x=y"`, []query.Option{query.WithStrict()}, false},
-		{"strict keeps the length limit", "a=1", []query.Option{query.WithStrict(), query.WithMaxLength(2)}, true},
+		{"strict values", "a=1+b=2", []sift.Option{sift.WithStrictValues()}, true},
+		{"strict refuses both", "a=1 b=2", []sift.Option{sift.WithStrict()}, true},
+		{"strict refuses both, values", "a=1+b=2", []sift.Option{sift.WithStrict()}, true},
+		{"strict accepts a plain query", `a=1 AND name="x=y"`, []sift.Option{sift.WithStrict()}, false},
+		{"strict keeps the length limit", "a=1", []sift.Option{sift.WithStrict(), sift.WithMaxLength(2)}, true},
+		// WithParseConfig carries a whole parser.Config, equivalent to the
+		// individual options, so a host can thread one config through parse.
+		{"parse config strict refuses", "a=1 b=2", []sift.Option{sift.WithParseConfig(parser.Config{}.Strict())}, true},
+		{"parse config plain accepts", "a=1 AND b=2", []sift.Option{sift.WithParseConfig(parser.Config{})}, false},
+		{"parse config explicit-and", "a=1 b=2", []sift.Option{sift.WithParseConfig(parser.Config{ExplicitAnd: true})}, true},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			// Act
-			_, err := query.Parse(tc.input, tc.opts...)
+			_, err := sift.Parse(tc.input, tc.opts...)
 
 			// Assert
 			if (err != nil) != tc.wantErr {
@@ -124,29 +129,29 @@ func TestMatch_StrictOptions(t *testing.T) {
 	record := map[string]any{"a": 1, "b": 2}
 
 	t.Run("lenient by default", func(t *testing.T) {
-		ok, err := query.Match("a=1 b=2", fields, record)
+		ok, err := sift.Match("a=1 b=2", fields, record)
 		if err != nil || !ok {
 			t.Errorf("Match = %v, %v; want true", ok, err)
 		}
 	})
 
 	t.Run("refuses what Parse refuses under the same option", func(t *testing.T) {
-		_, parseErr := query.Parse("a=1 b=2", query.WithStrict())
-		_, matchErr := query.MatchWith("a=1 b=2", fields, record, query.WithStrict())
+		_, parseErr := sift.Parse("a=1 b=2", sift.WithStrict())
+		_, matchErr := sift.MatchWith("a=1 b=2", fields, record, sift.WithStrict())
 		if parseErr == nil || matchErr == nil {
 			t.Errorf("Parse error = %v, Match error = %v; want both refused", parseErr, matchErr)
 		}
 	})
 
 	t.Run("accepts a plain query under strict", func(t *testing.T) {
-		ok, err := query.MatchWith("a=1 AND b=2", fields, record, query.WithStrict())
+		ok, err := sift.MatchWith("a=1 AND b=2", fields, record, sift.WithStrict())
 		if err != nil || !ok {
 			t.Errorf("Match = %v, %v; want true", ok, err)
 		}
 	})
 
 	t.Run("honours the length limit", func(t *testing.T) {
-		if _, err := query.MatchWith("a=1 AND b=2", fields, record, query.WithMaxLength(3)); err == nil {
+		if _, err := sift.MatchWith("a=1 AND b=2", fields, record, sift.WithMaxLength(3)); err == nil {
 			t.Error("expected a length error")
 		}
 	})
@@ -161,8 +166,8 @@ func TestLegacyMatchAndEvalFunctionTypes(t *testing.T) {
 		matchFunc func(string, []validate.FieldConfig, map[string]any) (bool, error)
 		evalFunc  func(string, []validate.FieldConfig, map[string]any) (any, error)
 	)
-	var match matchFunc = query.Match
-	var value evalFunc = query.Eval
+	var match matchFunc = sift.Match
+	var value evalFunc = sift.Eval
 	record := map[string]any{"state": "draft", "total": 5.0}
 	got, err := match("state=draft", testFields, record)
 	if err != nil || !got {
@@ -176,10 +181,10 @@ func TestLegacyMatchAndEvalFunctionTypes(t *testing.T) {
 
 func TestEvalWith_PreservesExplicitLengthLimit(t *testing.T) {
 	record := map[string]any{"total": 5.0}
-	if _, err := query.EvalWith("[total]+2", testFields, record, query.WithMaxLength(3)); err == nil {
+	if _, err := sift.EvalWith("[total]+2", testFields, record, sift.WithMaxLength(3)); err == nil {
 		t.Fatal("EvalWith ignored the explicit length limit")
 	}
-	got, err := query.EvalWith("[total]+2", testFields, record, query.WithMaxLength(0))
+	got, err := sift.EvalWith("[total]+2", testFields, record, sift.WithMaxLength(0))
 	if err != nil || got != float64(7) {
 		t.Fatalf("EvalWith = %v, %v; want 7", got, err)
 	}
@@ -222,7 +227,7 @@ func TestShortDate_FollowsTheDeclaredType(t *testing.T) {
 		"n=2026 - 12":        false,
 		`period="2026-11-5"`: false,
 	} {
-		got, err := query.Match(q, fields, record)
+		got, err := sift.Match(q, fields, record)
 		if err != nil {
 			t.Errorf("%s: %v", q, err)
 			continue
@@ -239,7 +244,7 @@ func TestShortDate_FollowsTheDeclaredType(t *testing.T) {
 		"period=2026-11", "period=2026-11-5", "period=10-3",
 		"period=2026 - 11", "createdAt=2026 - 11 - 5", "createdAt=(2026)-11-5", "createdAt=2026-11-5T10:00:00Z",
 	} {
-		if _, err := query.Match(q, fields, record); err == nil {
+		if _, err := sift.Match(q, fields, record); err == nil {
 			t.Errorf("%s: matched without an error, want it refused", q)
 		}
 	}
@@ -254,29 +259,29 @@ func TestComplete_UsesTheOptionsTheQueryIsParsedWith(t *testing.T) {
 
 	// The default grammar joins two conditions with a space, so a word
 	// after one may be the next field.
-	c := query.Complete(text, len(text), fields)
+	c := sift.Complete(text, len(text), fields)
 	if len(c.Items) != 1 || c.Items[0].Text != "ready" {
 		t.Errorf("default grammar: items = %+v, want ready", c.Items)
 	}
 	// Under the strict grammar it can only be a connective.
-	if got := query.Complete(text, len(text), fields, query.WithStrict()); len(got.Items) != 0 {
+	if got := sift.Complete(text, len(text), fields, sift.WithStrict()); len(got.Items) != 0 {
 		t.Errorf("WithStrict: items = %+v, want none", got.Items)
 	}
-	if got := query.Complete(text, len(text), fields, query.WithExplicitAnd()); len(got.Items) != 0 {
+	if got := sift.Complete(text, len(text), fields, sift.WithExplicitAnd()); len(got.Items) != 0 {
 		t.Errorf("WithExplicitAnd: items = %+v, want none", got.Items)
 	}
 	// The default length limit applies, and can be lifted.
-	long := "name=" + strings.Repeat("x", query.DefaultMaxLength)
-	if got := query.Complete(long, len(long), fields); got.Slot != parser.SlotNone {
+	long := "name=" + strings.Repeat("x", sift.DefaultMaxLength)
+	if got := sift.Complete(long, len(long), fields); got.Slot != parser.SlotNone {
 		t.Errorf("over the default limit: slot = %s, want none", got.Slot)
 	}
-	if got := query.Complete(long, len(long), fields, query.WithMaxLength(0)); got.Slot != parser.SlotValue {
+	if got := sift.Complete(long, len(long), fields, sift.WithMaxLength(0)); got.Slot != parser.SlotValue {
 		t.Errorf("with the limit lifted: slot = %s, want value", got.Slot)
 	}
 	// Whatever is suggested for a value is accepted when it is used.
-	c = query.Complete("ready=", 6, fields, query.WithStrict())
+	c = sift.Complete("ready=", 6, fields, sift.WithStrict())
 	for _, it := range c.Items {
-		if _, err := query.ParseAndValidate("ready="+it.Text, fields, query.WithStrict()); err != nil {
+		if _, err := sift.ParseAndValidate("ready="+it.Text, fields, sift.WithStrict()); err != nil {
 			t.Errorf("suggested %q is refused: %v", it.Text, err)
 		}
 	}

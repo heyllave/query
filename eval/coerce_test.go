@@ -213,26 +213,26 @@ func TestCompareAndEqual_EdgeCases(t *testing.T) {
 	boolean := &ast.Value{Type: ast.ValueBoolean, Bool: true, Raw: "true"}
 	other := &ast.Value{Type: ast.ValueType(99), Raw: "zz"}
 
-	if equalValues(nil, str) || compareValues(nil, str, token.Gt) {
+	if equalValues(nil, str, false) || compareValues(nil, str, token.Gt, false) {
 		t.Error("nil never equals or orders against a string")
 	}
-	if !equalValues("ABC", str) || !compareValues("abd", str, token.Gt) {
+	if !equalValues("ABC", str, false) || !compareValues("abd", str, token.Gt, false) {
 		t.Error("string equality is case-insensitive and ordering is lexical")
 	}
-	if !equalValues([]any{1, 2}, list) {
+	if !equalValues([]any{1, 2}, list, false) {
 		t.Error("a list compares on its string form")
 	}
-	if !equalValues("1h", dur) || !compareValues(2*time.Hour, dur, token.Gt) || compareValues("x", dur, token.Gt) {
+	if !equalValues("1h", dur, false) || !compareValues(2*time.Hour, dur, token.Gt, false) || compareValues("x", dur, token.Gt, false) {
 		t.Error("duration comparisons")
 	}
-	if !compareValues("2026-01-02", date, token.Gt) || !compareValues("2026-01-02", date, token.Neq) ||
-		compareValues("x", date, token.Lt) || !compareValues("2026-01-01", date, token.Eq) {
+	if !compareValues("2026-01-02", date, token.Gt, false) || !compareValues("2026-01-02", date, token.Neq, false) ||
+		compareValues("x", date, token.Lt, false) || !compareValues("2026-01-01", date, token.Eq, false) {
 		t.Error("date comparisons")
 	}
-	if !equalValues("true", boolean) || equalValues("yes", boolean) || equalValues(1, boolean) {
+	if !equalValues("true", boolean, false) || equalValues("yes", boolean, false) || equalValues(1, boolean, false) {
 		t.Error("boolean equality reads true/false strings only")
 	}
-	if !equalValues("zz", other) {
+	if !equalValues("zz", other, false) {
 		t.Error("unknown value types compare on raw text")
 	}
 	if compareOrdered(int64(1), int64(2), token.And) {
@@ -377,9 +377,9 @@ func TestBuiltins_NilAndBounds(t *testing.T) {
 
 func TestStructAccessor_Shapes(t *testing.T) {
 	type rec struct {
-		Name *string `query:"name"`
-		Any  any     `query:"any"`
-		Skip string  `query:"-"`
+		Name *string `sift:"name"`
+		Any  any     `sift:"any"`
+		Skip string  `sift:"-"`
 		None string
 	}
 	if _, ok := StructAccessor((*rec)(nil))("name"); ok {

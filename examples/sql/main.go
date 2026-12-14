@@ -7,9 +7,10 @@
 // Everything that reaches the SQL text is allowlisted: the query is validated
 // against a field schema, each field maps to a column through an explicit
 // table, and each function maps to a SQL template through another. Literal
-// values are bound as parameters. A field or function outside the allowlists
-// is an error, never interpolated — so user input can name only what the
-// adapter chose to expose.
+// values are bound as parameters, and so is the key under a nested field
+// (labels.team), which is text the query supplies. A field or function
+// outside the allowlists is an error, never interpolated — so user input can
+// name only what the adapter chose to expose.
 //
 // Covered:
 //   - equality / comparison / wildcard (LIKE, NOT LIKE) / range (BETWEEN)
@@ -20,6 +21,7 @@
 //   - selectors @first / @last / @(...) / @any / @all / @none → EXISTS / NOT EXISTS
 //   - function-valued operands (now(), daysAgo(7)) — translated through the
 //     function allowlist
+//   - nested keys (labels.team=payments) — the key is bound, never written
 //   - arithmetic-valued operands (50000*1.1, now()-7d) — emitted as inline SQL
 //     over bound parameters
 //
@@ -30,6 +32,7 @@
 //	go run ./examples/sql "created_at:2026-01-01..2026-03-31"
 //	go run ./examples/sql "created_at>=now()-7d"
 //	go run ./examples/sql "orders@(status=shipped)"
+//	go run ./examples/sql "labels.team=payments"
 package main
 
 import (
@@ -41,6 +44,7 @@ import (
 
 	"github.com/heyllave/query"
 	"github.com/heyllave/query/ast"
+	"github.com/heyllave/query/output"
 	"github.com/heyllave/query/token"
 	"github.com/heyllave/query/validate"
 )
@@ -54,6 +58,7 @@ var schema = []validate.FieldConfig{
 	{Name: "created_at", Type: validate.TypeDatetime, AllowedOps: validate.DateOps},
 	{Name: "orders", Type: validate.TypeText, AllowedOps: []validate.Op{validate.OpPresence}},
 	{Name: "status", Type: validate.TypeText, AllowedOps: validate.TextOps},
+	{Name: "labels", Type: validate.TypeText, AllowedOps: validate.TextOps, Nested: true},
 }
 
 // columns maps query fields to SQL column references. Only mapped fields can
@@ -65,6 +70,14 @@ var columns = map[string]string{
 	"created_at": "invoices.created_at",
 	"orders":     "orders",
 	"status":     "orders.status",
+}
+
+// nested maps each field declared Nested to the JSON column behind it. The
+// schema accepts any key under such a field, so the key is whatever the
+// caller typed — ["labels.x' OR '1'='1"]=a validates — and it is bound as a
+// parameter like any other value.
+var nested = map[string]string{
+	"labels": "invoices.labels",
 }
 
 // sqlFunc renders one allowlisted function. args are already-rendered SQL
@@ -104,11 +117,17 @@ func (v *sqlVisitor) fail(format string, args ...any) string {
 }
 
 func (v *sqlVisitor) column(fp ast.FieldPath) string {
-	col, ok := columns[fp.String()]
-	if !ok {
-		return v.fail("field %q has no column mapping", fp)
+	name := fp.String()
+	if col, ok := columns[name]; ok {
+		return col
 	}
-	return col
+	if root, key, ok := strings.Cut(name, "."); ok {
+		if col, ok := nested[root]; ok {
+			v.params = append(v.params, key)
+			return fmt.Sprintf("(%s ->> $%d)", col, len(v.params))
+		}
+	}
+	return v.fail("field %q has no column mapping", fp)
 }
 
 func (v *sqlVisitor) VisitBinary(e *ast.BinaryExpr) string {
@@ -145,22 +164,25 @@ func (v *sqlVisitor) VisitQualifier(e *ast.QualifierExpr) string {
 		field = v.column(e.Field)
 	}
 
-	// Range: field BETWEEN <left> AND <right>. A day literal at the end of a
-	// range covers that whole day, so the bound becomes `< next day`.
+	// Range: field BETWEEN <left> AND <right>. A range that ends on a day
+	// covers that whole day, so the bound becomes `< next day` — whether the
+	// day was written out or came from today().
 	if e.IsRange() {
-		if e.EndValue.Type == ast.ValueDate && e.EndValue.DayOnly {
-			return fmt.Sprintf("(%s >= %s AND %s < %s)",
-				field, v.renderValue(&e.Value), field, v.bindTime(e.EndValue.Date.AddDate(0, 0, 1)))
+		start := v.renderValue(&e.Value)
+		if _, end, ok := v.dayBounds(e.EndValue); ok {
+			return fmt.Sprintf("(%s >= %s AND %s < %s)", field, start, field, end())
 		}
-		return fmt.Sprintf("%s BETWEEN %s AND %s",
-			field, v.renderValue(&e.Value), v.renderValue(e.EndValue))
+		return fmt.Sprintf("%s BETWEEN %s AND %s", field, start, v.renderValue(e.EndValue))
 	}
 
-	// A day literal (createdAt=2026-09-28) denotes the whole UTC day, the same
-	// reading the evaluator uses, so `=` on a datetime column is a half-open
-	// interval and the other operators move to the day's bounds.
-	if e.Value.Type == ast.ValueDate && e.Value.DayOnly {
-		if sql, ok := v.renderDay(field, e.Operator, e.Value.Date); ok {
+	// A day on the right denotes the whole day, so `=` on a datetime column is
+	// a half-open interval and the other operators move to the day's bounds.
+	// This covers a day literal (createdAt=2026-09-28) and a call that gives
+	// one (createdAt=today()) alike: rendering today() as CURRENT_DATE and
+	// leaving `=` alone is the bug this whole change was about, moved into
+	// SQL — on a timestamp column it matches only midnight.
+	if day, next, ok := v.dayBounds(&e.Value); ok {
+		if sql, ok := v.renderDayBetween(field, e.Operator, day, next); ok {
 			return sql
 		}
 	}
@@ -169,12 +191,12 @@ func (v *sqlVisitor) VisitQualifier(e *ast.QualifierExpr) string {
 	// WildcardToLike escapes the data's own % and _ with a backslash, which
 	// is only an escape character in every database once the clause says so.
 	if e.IsWildcard() {
-		v.params = append(v.params, ast.WildcardToLike(e.Value.Str))
-		return fmt.Sprintf(`%s %s $%d ESCAPE '\'`, field, ast.SQLOperator(e.Operator, true), len(v.params))
+		v.params = append(v.params, output.WildcardToLike(e.Value.Str))
+		return fmt.Sprintf(`%s %s $%d ESCAPE '\'`, field, output.SQLOperator(e.Operator, true), len(v.params))
 	}
 
 	// Standard comparison: field op <value>
-	op := ast.SQLOperator(e.Operator, false)
+	op := output.SQLOperator(e.Operator, false)
 	return fmt.Sprintf("%s %s %s", field, op, v.renderValue(&e.Value))
 }
 
@@ -184,19 +206,65 @@ func (v *sqlVisitor) bindTime(t time.Time) string {
 	return fmt.Sprintf("$%d", len(v.params))
 }
 
-// renderDay lowers a comparison against a whole day. ok is false for
-// operators whose lowering is the plain one (>= start, < start).
-func (v *sqlVisitor) renderDay(field string, op token.Type, day time.Time) (string, bool) {
-	next := day.AddDate(0, 0, 1)
+// sqlDay is the SQL for each day-giving function this sample supports: the
+// day it names, and where that day ends. Both are expressions rather than
+// bound values, since the database works them out.
+var sqlDay = map[string]struct{ expr, next string }{
+	"today": {"CURRENT_DATE", "CURRENT_DATE + INTERVAL '1 day'"},
+}
+
+// dayGivingCall reports the name of a day-giving function this sample knows,
+// when the value is a call to one.
+func dayGivingCall(v *ast.Value) (string, bool) {
+	if v.Type != ast.ValueFunc || v.Func == nil {
+		return "", false
+	}
+	_, known := sqlDay[v.Func.Name]
+	return v.Func.Name, known
+}
+
+// dayBounds gives the SQL for where the day a value names begins and ends,
+// when it names one. A day written out binds its own bounds; a call that
+// gives a day leaves them to the database, which is the only one that knows
+// what today is when the statement runs.
+//
+// Each bound is produced on demand rather than up front, because a lowering
+// uses one, the other, or both: `<=` needs only the end. Binding a parameter
+// the statement never goes on to reference leaves a gap in the numbering, and
+// Postgres refuses a statement with one.
+func (v *sqlVisitor) dayBounds(val *ast.Value) (day, next func() string, ok bool) {
+	if val == nil {
+		return nil, nil, false
+	}
+	if val.Type == ast.ValueDate && val.DayOnly {
+		return func() string { return v.bindTime(val.Date) },
+			func() string { return v.bindTime(val.Date.AddDate(0, 0, 1)) },
+			true
+	}
+	// A lowering has to recognise a day-giving call for itself: the evaluator
+	// marks the value a call produces at match time, and no tree carries that
+	// mark. See eval.Func.Day.
+	name, known := dayGivingCall(val)
+	if !known {
+		return nil, nil, false
+	}
+	d := sqlDay[name]
+	return func() string { return d.expr }, func() string { return d.next }, true
+}
+
+// renderDayBetween lowers a comparison against a whole day. ok is false for
+// operators whose lowering is the plain one (>= start, < start), which bind
+// their own value.
+func (v *sqlVisitor) renderDayBetween(field string, op token.Type, day, next func() string) (string, bool) {
 	switch op { //nolint:exhaustive // the rest use the plain lowering
 	case token.Eq:
-		return fmt.Sprintf("(%s >= %s AND %s < %s)", field, v.bindTime(day), field, v.bindTime(next)), true
+		return fmt.Sprintf("(%s >= %s AND %s < %s)", field, day(), field, next()), true
 	case token.Neq:
-		return fmt.Sprintf("(%s < %s OR %s >= %s)", field, v.bindTime(day), field, v.bindTime(next)), true
+		return fmt.Sprintf("(%s < %s OR %s >= %s)", field, day(), field, next()), true
 	case token.Lte:
-		return fmt.Sprintf("%s < %s", field, v.bindTime(next)), true
+		return fmt.Sprintf("%s < %s", field, next()), true
 	case token.Gt:
-		return fmt.Sprintf("%s >= %s", field, v.bindTime(next)), true
+		return fmt.Sprintf("%s >= %s", field, next()), true
 	default:
 		return "", false
 	}
@@ -308,7 +376,7 @@ func (v *sqlVisitor) renderFuncCall(fc *ast.FuncCallExpr) string {
 // toSQL validates the query against the schema and renders it. It is the
 // only entry point: nothing reaches the visitor unvalidated.
 func toSQL(input string) (string, []any, error) {
-	expr, err := query.ParseAndValidate(input, schema)
+	expr, err := sift.ParseAndValidate(input, schema)
 	if err != nil {
 		return "", nil, err
 	}

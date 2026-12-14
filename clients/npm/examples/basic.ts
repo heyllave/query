@@ -2,16 +2,16 @@
  * Basic TypeScript example: parse, validate, and stringify queries.
  *
  * Run:
- *   cd wasm/npm
+ *   cd clients/npm
  *   npm run build:wasm
  *   npx tsx examples/basic.ts
  */
 
-import { loadQuery, visit, walk, fields, fieldToString } from "../src/index.js";
-import type { Visitor, Expression, QualifierExpr, PresenceExpr, CallExpr, BinaryExpr, UnaryExpr, GroupExpr } from "../src/index.js";
+import { loadSift, visit, walk, fields, fieldToString } from "../src/index.js";
+import type { Visitor, Value, QualifierExpr, PresenceExpr, CallExpr, BinaryExpr, UnaryExpr, GroupExpr, SelectorExpr } from "../src/index.js";
 
 async function main() {
-  const q = await loadQuery(new URL("../query.wasm", import.meta.url));
+  const q = await loadSift(new URL("../query.wasm", import.meta.url));
 
   // -----------------------------------------------------------------------
   // 1. Parse a query
@@ -63,20 +63,62 @@ async function main() {
   // -----------------------------------------------------------------------
   // 6. SQL generation via Visitor
   // -----------------------------------------------------------------------
+  // Everything that reaches the SQL text comes from the two tables below. A
+  // field name is text the query supplies (["1=1 OR state"]=x parses, and a
+  // nested field accepts any key), so it is looked up and never interpolated,
+  // even after validation. The tables are Maps, not objects, so that a field
+  // named "constructor" misses.
   console.log("\n=== SQL Visitor ===");
+  const columns = new Map<string, string>([
+    ["state", "invoices.state"],
+    ["total", "invoices.total"],
+  ]);
+  const operators = new Map<string, string>([
+    ["=", "="],
+    ["!=", "!="],
+    [">", ">"],
+    [">=", ">="],
+    ["<", "<"],
+    ["<=", "<="],
+  ]);
   const params: unknown[] = [];
+
+  const column = (path: string[]): string => {
+    const col = columns.get(path.join("."));
+    if (col === undefined) {
+      throw new Error(`field ${JSON.stringify(path.join("."))} cannot be queried`);
+    }
+    return col;
+  };
+  // A literal is bound as a parameter. now(), 1+1 and [other] are computed
+  // values; a real consumer lowers the ones it supports and refuses the rest.
+  const bind = (v: Value): string => {
+    if (v.type === "function" || v.type === "arithmetic" || v.type === "field") {
+      throw new Error(`no SQL lowering for the ${v.type} value ${v.raw}`);
+    }
+    params.push(v.value);
+    return `$${params.length}`;
+  };
 
   const sqlVisitor: Visitor<string> = {
     visitBinary(e: BinaryExpr): string {
       const left = visit(sqlVisitor, e.left);
       const right = visit(sqlVisitor, e.right);
-      return `${left} ${e.op} ${right}`;
+      return `${left} ${e.op === "AND" ? "AND" : "OR"} ${right}`;
     },
     visitUnary(e: UnaryExpr): string {
       return `NOT (${visit(sqlVisitor, e.expr)})`;
     },
     visitQualifier(e: QualifierExpr): string {
-      const field = e.field.join(".");
+      // A function on the left (lower(name)=john) arrives as its source text.
+      // A real consumer maps each function it supports to a SQL template.
+      if (e.fieldFunc) {
+        throw new Error(`no SQL template for ${e.fieldFunc}`);
+      }
+      const field = column(e.field);
+      if (e.endValue) {
+        return `${field} BETWEEN ${bind(e.value)} AND ${bind(e.endValue)}`;
+      }
       if (e.value.wildcard) {
         // `*` matches anything; `\*` and `\\` are literals. LIKE's own
         // metacharacters in the data are escaped, so the clause names the
@@ -90,25 +132,44 @@ async function main() {
         const like = e.op === "!=" ? "NOT LIKE" : "LIKE";
         return `${field} ${like} $${params.length} ESCAPE '\\'`;
       }
-      params.push(e.value.value);
-      return `${field} ${e.op} $${params.length}`;
+      const op = operators.get(e.op);
+      if (op === undefined) {
+        throw new Error(`no SQL operator for ${e.op}`);
+      }
+      return `${field} ${op} ${bind(e.value)}`;
     },
     visitPresence(e: PresenceExpr): string {
-      return `${e.field.join(".")} IS NOT NULL`;
+      return `${column(e.field)} IS NOT NULL`;
     },
     visitCall(e: CallExpr): string {
-      // A predicate function has no SQL of its own; a real consumer maps each
-      // name it supports. Here it is carried through as a comment.
-      return `/* ${e.call} */ TRUE`;
+      // A predicate function has no SQL of its own: a real consumer maps each
+      // name it supports to a template, with its argument count. The call's
+      // source is text the query supplies, so it is never written into the
+      // clause, not even inside a comment.
+      throw new Error(`no SQL template for ${e.call}`);
     },
     visitGroup(e: GroupExpr): string {
       return `(${visit(sqlVisitor, e.expr)})`;
+    },
+    visitSelector(_e: SelectorExpr): string {
+      // A selector becomes EXISTS over the list's own table, which this
+      // example does not have; examples/sql in the Go module shows the shape.
+      throw new Error("no SQL lowering for selectors in this example");
     },
   };
 
   const where = visit(sqlVisitor, ast!);
   console.log("  WHERE", where);
   console.log("  params:", params);
+
+  // The visitor refuses what its tables do not hold. Both queries parse.
+  for (const hostile of ['"1=1 OR state"=x', 'f("*/ OR 1=1 --")']) {
+    try {
+      console.log("  WHERE", visit(sqlVisitor, q.parse(hostile).result!));
+    } catch (err) {
+      console.log(`  ${hostile} → refused: ${(err as Error).message}`);
+    }
+  }
 
   // -----------------------------------------------------------------------
   // 6b. Evaluate a predicate / value against a record

@@ -1,7 +1,7 @@
 {
   "name": "@trazo/query",
-  "version": "0.4.0",
-  "description": "Trazo query language for the browser/Node — parse, validate, match, and evaluate (WASM)",
+  "version": "0.5.0",
+  "description": "The sift query language for the browser/Node — parse, validate, match, and evaluate (WASM)",
   "type": "module",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
@@ -20,12 +20,13 @@
   "scripts": {
     "build:wasm": "make -C ../../wasm build",
     "build:ts": "tsc && cp src/wasm_exec.js dist/wasm_exec.js",
-    "build": "npm run build:wasm && npm run build:ts",
-    "example": "npx tsx examples/basic.ts",
-    "test": "npm run build:wasm && node --test test/wasm.test.mjs test/conformance.test.mjs test/load.test.mjs"
+    "build": "pnpm run build:wasm && pnpm run build:ts",
+    "example": "tsx examples/basic.ts",
+    "test": "pnpm run build && node --test test/wasm.test.ts test/conformance.test.ts test/load.test.ts",
+    "typecheck": "tsc --noEmit -p tsconfig.check.json"
   },
   "keywords": [
-    "trazo",
+    "sift",
     "query",
     "parser",
     "wasm",
@@ -33,7 +34,11 @@
   ],
   "license": "Apache-2.0",
   "devDependencies": {
-    "@types/node": "^22.0.0",
-    "typescript": "^5.0.0"
+    "@types/node": "^24.19.4",
+    "typescript": "^5.0.0",
+    "tsx": "^4.23.15"
+  },
+  "engines": {
+    "node": ">=22.23.4"
   }
 }

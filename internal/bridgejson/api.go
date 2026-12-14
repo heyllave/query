@@ -155,6 +155,9 @@ func decodeInputs(fieldsJSON, recordJSON string) ([]validate.FieldConfig, map[st
 	if err != nil {
 		return nil, nil, Fail(err.Error())
 	}
+	if err := checkInputNesting("record", recordJSON); err != nil {
+		return nil, nil, Fail("invalid record: " + err.Error())
+	}
 	var record map[string]any
 	if err := json.Unmarshal([]byte(recordJSON), &record); err != nil {
 		return nil, nil, Fail("invalid record: " + err.Error())

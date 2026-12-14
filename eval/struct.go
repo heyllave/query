@@ -11,10 +11,10 @@ import (
 )
 
 // FieldsFromStruct extracts [validate.FieldConfig] from a struct type using
-// `query` tags. This enables compile-time type safety — field names and types
+// `sift` tags. This enables compile-time type safety — field names and types
 // are inferred from the Go struct rather than declared manually.
 //
-// Tag format: `query:"field_name,ops"` where ops is optional.
+// Tag format: `sift:"field_name,ops"` where ops is optional.
 //
 // Supported Go types → FieldValueType mapping:
 //
@@ -22,16 +22,16 @@ import (
 //	int, int64, ... → TypeInteger (NumericOps)
 //	float32, float64 → TypeDecimal (NumericOps)
 //	bool            → TypeBoolean (BoolOps)
-//	time.Time       → TypeDate (DateOps)
+//	time.Time       → TypeDatetime (DateOps)
 //	time.Duration   → TypeDuration (DurationOps)
 //
 // Example:
 //
 //	type Invoice struct {
-//	    State     string    `query:"state"`
-//	    Total     float64   `query:"total"`
-//	    CreatedAt time.Time `query:"created_at"`
-//	    Active    bool      `query:"active"`
+//	    State     string    `sift:"state"`
+//	    Total     float64   `sift:"total"`
+//	    CreatedAt time.Time `sift:"created_at"`
+//	    Active    bool      `sift:"active"`
 //	}
 //
 //	fields := eval.FieldsFromStruct(Invoice{})
@@ -45,59 +45,106 @@ func FieldsFromStruct(v any) []validate.FieldConfig {
 	}
 
 	var configs []validate.FieldConfig
-	for i := range t.NumField() {
-		field := t.Field(i)
-		tag := field.Tag.Get("query")
-		if tag == "" || tag == "-" || !field.IsExported() {
-			// An unexported field cannot be read through reflection, so a
-			// tag on one is ignored rather than panicking at match time.
-			continue
-		}
-
-		name, opts := parseTag(tag)
+	walkTaggedFields(t, func(name string, _ []int, field reflect.StructField) {
+		_, opts := parseTag(field.Tag.Get("sift"))
 		fvt, ops := goTypeToFieldConfig(field.Type)
-
 		if len(opts) > 0 {
 			ops = parseOps(opts)
 		}
-
 		configs = append(configs, validate.FieldConfig{
 			Name:       name,
 			Type:       fvt,
 			AllowedOps: ops,
 		})
-	}
+	})
 	return configs
 }
 
-// tagIndexCache memoizes the query-tag → field-index map per struct type. The
+// walkTaggedFields visits every readable, `query`-tagged field of a struct type,
+// including fields promoted through embedded (anonymous) structs. It walks
+// breadth-first so a shallower field shadows a deeper one of the same name, as
+// Go's own field promotion does, and reports each field's index path for
+// [reflect.Value.FieldByIndex]. An unexported field cannot be read through
+// reflection, so a tag on one is ignored rather than left to panic at match
+// time.
+func walkTaggedFields(t reflect.Type, visit func(name string, path []int, f reflect.StructField)) {
+	if t.Kind() == reflect.Pointer {
+		t = t.Elem()
+	}
+	if t.Kind() != reflect.Struct {
+		return
+	}
+	type frame struct {
+		t      reflect.Type
+		prefix []int
+	}
+	seen := map[string]bool{}
+	// visited guards against a cyclic type graph: a struct that embeds a pointer
+	// to its own type (a tree or linked-list node) or a mutual embedding cycle
+	// would otherwise enqueue types forever. Each type is descended at most once,
+	// as encoding/json's field walk does.
+	visited := map[reflect.Type]bool{t: true}
+	queue := []frame{{t: t}}
+	for len(queue) > 0 {
+		fr := queue[0]
+		queue = queue[1:]
+		for i := range fr.t.NumField() {
+			f := fr.t.Field(i)
+			path := append(append([]int(nil), fr.prefix...), i)
+			if f.Anonymous && f.Tag.Get("sift") == "" {
+				et := f.Type
+				if et.Kind() == reflect.Pointer {
+					et = et.Elem()
+				}
+				// An embedded struct with no tag of its own promotes its fields;
+				// time.Time is a struct but is read as a whole, never descended.
+				// A type already descended elsewhere in the graph is not
+				// re-enqueued, which breaks any embedding cycle.
+				if et.Kind() == reflect.Struct && et != timeType {
+					if !visited[et] {
+						visited[et] = true
+						queue = append(queue, frame{t: et, prefix: path})
+					}
+					continue
+				}
+			}
+			tag := f.Tag.Get("sift")
+			if tag == "" || tag == "-" || !f.IsExported() {
+				continue
+			}
+			name, _ := parseTag(tag)
+			if seen[name] {
+				continue
+			}
+			seen[name] = true
+			visit(name, path, f)
+		}
+	}
+}
+
+// tagIndexCache memoizes the sift-tag → field-index map per struct type. The
 // map depends only on the type, so it is computed once and reused across every
 // value of that type — the per-record hot path then does a map lookup and a
 // reflect field read, with no tag parsing.
-var tagIndexCache sync.Map // map[reflect.Type]map[string]int
+var tagIndexCache sync.Map // map[reflect.Type]map[string][]int
 
-// tagIndex returns the query-tag → field-index map for struct type t, building
-// and caching it on first use.
-func tagIndex(t reflect.Type) map[string]int {
+// tagIndex returns the sift-tag → field-index-path map for struct type t,
+// building and caching it on first use. A path has more than one element when
+// the field is promoted through an embedded struct.
+func tagIndex(t reflect.Type) map[string][]int {
 	if cached, ok := tagIndexCache.Load(t); ok {
-		return cached.(map[string]int)
+		return cached.(map[string][]int)
 	}
-	m := make(map[string]int, t.NumField())
-	for i := range t.NumField() {
-		f := t.Field(i)
-		tag := f.Tag.Get("query")
-		if tag == "" || tag == "-" || !f.IsExported() {
-			continue
-		}
-		name, _ := parseTag(tag)
-		m[name] = i
-	}
+	m := make(map[string][]int)
+	walkTaggedFields(t, func(name string, path []int, _ reflect.StructField) {
+		m[name] = path
+	})
 	actual, _ := tagIndexCache.LoadOrStore(t, m)
-	return actual.(map[string]int)
+	return actual.(map[string][]int)
 }
 
 // StructAccessor returns a field accessor function for a struct value,
-// resolving field names via `query` tags. The tag→index map is cached per
+// resolving field names via `sift` tags. The tag→index map is cached per
 // struct type, so repeated calls for the same type allocate nothing beyond the
 // returned closure. A pointer field is dereferenced; a nil pointer is a
 // missing field.
@@ -116,11 +163,17 @@ func StructAccessor(v any) func(string) (any, bool) {
 	tagMap := tagIndex(rv.Type())
 
 	return func(field string) (any, bool) {
-		idx, ok := tagMap[field]
+		path, ok := tagMap[field]
 		if !ok {
 			return nil, false
 		}
-		return fieldValue(rv.Field(idx))
+		// FieldByIndexErr returns an error instead of panicking when the path
+		// crosses a nil embedded pointer; that field is simply missing.
+		fv, err := rv.FieldByIndexErr(path)
+		if err != nil {
+			return nil, false
+		}
+		return fieldValue(fv)
 	}
 }
 
@@ -151,7 +204,13 @@ func goTypeToFieldConfig(t reflect.Type) (validate.FieldValueType, []validate.Op
 
 	// Special types
 	if t == timeType {
-		return validate.TypeDate, validate.DateOps
+		// Datetime, not date: a time.Time is an instant. The two took the same
+		// operators and read the same everywhere, so the choice did not show
+		// until TypeDate came to mean "this field holds a calendar day" —
+		// which would have made every timestamp in every struct compare by the
+		// day it falls in. A host whose column really is a DATE says so in its
+		// own field config.
+		return validate.TypeDatetime, validate.DateOps
 	}
 	if t == durationType {
 		return validate.TypeDuration, validate.DurationOps
@@ -197,8 +256,8 @@ func parseOps(s string) []validate.Op {
 // configs from `query` struct tags.
 //
 //	type Invoice struct {
-//	    State string    `query:"state"`
-//	    Total float64   `query:"total"`
+//	    State string    `sift:"state"`
+//	    Total float64   `sift:"total"`
 //	}
 //
 //	prog, err := eval.CompileFor[Invoice]("state=draft AND total>50000")
@@ -207,7 +266,7 @@ func CompileFor[T any](q string, opts ...Option) (*TypedProgram[T], error) {
 	var zero T
 	fields := FieldsFromStruct(zero)
 	if len(fields) == 0 {
-		return nil, fmt.Errorf("no query-tagged fields found in %T", zero)
+		return nil, fmt.Errorf("no sift-tagged fields found in %T", zero)
 	}
 
 	prog, err := Compile(q, fields, opts...)

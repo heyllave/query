@@ -191,7 +191,7 @@ func (v *filterVisitor) VisitFuncCall(e *ast.FuncCallExpr) predicate {
 
 func main() {
 	demo := func(q string, items []map[string]any) {
-		expr, err := query.Parse(q)
+		expr, err := sift.Parse(q)
 		if err != nil {
 			fmt.Printf("parse error %q: %v\n", q, err)
 			return

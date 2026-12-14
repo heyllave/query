@@ -156,7 +156,7 @@ func main() {
 		os.Exit(1)
 	}
 
-	expr, err := query.Parse(os.Args[1])
+	expr, err := sift.Parse(os.Args[1])
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "parse error: %v\n", err)
 		os.Exit(1)

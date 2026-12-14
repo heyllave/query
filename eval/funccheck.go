@@ -6,6 +6,7 @@ import (
 
 	"github.com/heyllave/query/ast"
 	"github.com/heyllave/query/internal/nearest"
+	"github.com/heyllave/query/token"
 )
 
 // ErrUnknownFunction is wrapped by the error [Compile] and [CompileValue]
@@ -16,6 +17,23 @@ var ErrUnknownFunction = errors.New("unknown function")
 // call has an argument count outside the function's declared [Arity].
 var ErrArity = errors.New("wrong number of arguments")
 
+// CallError is one function call [Compile] or [CompileValue] refused: an
+// unknown name or a wrong argument count, at the position of the call. Err
+// wraps [ErrUnknownFunction] or [ErrArity], so errors.Is keeps telling the
+// two apart.
+type CallError struct {
+	Position token.Position
+	Err      error
+}
+
+// Error implements the error interface.
+func (e *CallError) Error() string {
+	return fmt.Sprintf("position %d: %v", e.Position.Offset, e.Err)
+}
+
+// Unwrap returns the wrapped failure.
+func (e *CallError) Unwrap() error { return e.Err }
+
 // checkCalls verifies every function call in the expression, wherever it
 // appears, names a registered function and satisfies its arity. A call that
 // fails either check used to compile into a predicate that was silently false
@@ -25,11 +43,13 @@ func checkCalls(expr ast.Expression, funcs FuncRegistry) error {
 	for _, fc := range ast.Calls(expr) {
 		fn, ok := funcs.Get(fc.Name)
 		if !ok {
-			errs = append(errs, fmt.Errorf("position %d: %w %q%s", fc.Position.Offset, ErrUnknownFunction, fc.Name, didYouMean(fc.Name, funcs)))
+			errs = append(errs, &CallError{Position: fc.Position,
+				Err: fmt.Errorf("%w %q%s", ErrUnknownFunction, fc.Name, didYouMean(fc.Name, funcs))})
 			continue
 		}
 		if err := fn.Arity.Check(fc.Name, len(fc.Args)); err != nil {
-			errs = append(errs, fmt.Errorf("position %d: %w: %w", fc.Position.Offset, ErrArity, err))
+			errs = append(errs, &CallError{Position: fc.Position,
+				Err: fmt.Errorf("%w: %w", ErrArity, err)})
 		}
 	}
 	return errors.Join(errs...)

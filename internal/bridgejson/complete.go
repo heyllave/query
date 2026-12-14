@@ -116,6 +116,9 @@ func spanOf(p token.Position, query string, utf16 bool) Span {
 // strings. See [complete.Completion.Offer].
 func Offer(completionJSON, candidatesJSON string) Envelope {
 	var in Completion
+	if err := checkInputNesting("completion", completionJSON); err != nil {
+		return Fail("invalid completion: " + err.Error())
+	}
 	if err := json.Unmarshal([]byte(completionJSON), &in); err != nil {
 		return Fail("invalid completion: " + err.Error())
 	}
@@ -134,6 +137,11 @@ func Offer(completionJSON, candidatesJSON string) Envelope {
 		return Fail("invalid completion: a key slot names no field")
 	}
 	var candidates []string
+	if err := checkInputNesting("candidates", candidatesJSON); err != nil {
+		// An envelope, not a bare nil: cshared.go promises every call answers
+		// with one, and a C binding reading ["error"] off a JSON null faults.
+		return Fail("invalid candidates: " + err.Error())
+	}
 	if err := json.Unmarshal([]byte(candidatesJSON), &candidates); err != nil || candidates == nil {
 		return Fail("candidates must be an array of strings")
 	}

@@ -19,7 +19,6 @@ coverage.html
 Thumbs.db
 
 # Config
-trazo.yaml
 
 # Node
 node_modules/
@@ -33,3 +32,10 @@ clients/ffi/libquery.*
 docs/_site/
 docs/.jekyll-cache/
 docs/assets/wasm_exec.js
+
+# docs site (Astro)
+docs/node_modules/
+docs/dist/
+docs/.astro/
+docs/public/assets/query.wasm
+docs/public/assets/wasm_exec.js

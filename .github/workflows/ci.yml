@@ -21,9 +21,9 @@ jobs:
     name: Build & checks
     runs-on: ${{ fromJSON(vars.CI_RUNNER || '["ubuntu-latest"]') }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v7
         with:
           go-version: ${{ env.GO_VERSION }}
 
@@ -63,9 +63,9 @@ jobs:
     runs-on: ${{ fromJSON(vars.CI_RUNNER || '["ubuntu-latest"]') }}
     needs: [checks]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v7
         with:
           go-version: ${{ env.GO_VERSION }}
 
@@ -93,9 +93,18 @@ jobs:
         run: |
           go test -race -count=1 \
             -coverprofile=coverage.out -covermode=atomic \
-            -coverpkg=./token/...,./ast/...,./parser/...,./validate/...,./eval/...,./complete/...,./ \
+            -coverpkg=./token/...,./ast/...,./parser/...,./validate/...,./eval/...,./complete/...,./internal/...,./ \
             ./token/... ./ast/... ./parser/... ./validate/... ./eval/... ./complete/... ./conformance/... \
             ./internal/... ./cmd/... .
+
+      # Runners are UTC, and UTC is where the day comparison's two readings —
+      # comparing calendar dates, and testing an instant against a window —
+      # agree by construction. A whole commit's behaviour once sat untested
+      # here for that reason. One western zone, where they do not agree.
+      - name: Run the evaluator west of UTC
+        env:
+          TZ: America/Santiago
+        run: go test -count=1 ./eval/...
 
       # The library packages sit near 95%; a change that drops them below 90%
       # is adding untested behaviour.
@@ -111,13 +120,8 @@ jobs:
       - name: Run the example programs
         run: go test -count=1 ./examples/
 
-      # A short fuzz pass on every push; the seed corpus already runs as unit
-      # tests above, this explores from it. `make fuzz FUZZTIME=5m` for more.
-      - name: Fuzz (short)
-        run: make fuzz FUZZTIME=20s
-
       - name: Upload coverage artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         continue-on-error: true
         with:
           name: coverage-report
@@ -128,9 +132,9 @@ jobs:
     runs-on: ${{ fromJSON(vars.CI_RUNNER || '["ubuntu-latest"]') }}
     needs: [checks]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v7
         with:
           go-version: ${{ env.GO_VERSION }}
 
@@ -148,38 +152,43 @@ jobs:
     runs-on: ${{ fromJSON(vars.CI_RUNNER || '["ubuntu-latest"]') }}
     needs: [checks]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v7
         with:
           go-version: ${{ env.GO_VERSION }}
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: "22"
 
       # make build compiles query.wasm and copies Go's wasm_exec.js into
-      # clients/npm, both of which the JavaScript tests load.
+      # clients/npm, both of which the tests load. Node runs the .ts files
+      # directly, stripping the types; nothing transpiles them first.
       - name: Build WASM
         run: make -C wasm build
 
-      - name: Install npm deps
-        run: cd clients/npm && npm install
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 10
 
-      - name: Typecheck TypeScript bindings
-        run: cd clients/npm && ./node_modules/.bin/tsc --noEmit -p tsconfig.json
+      - name: Install client deps
+        run: cd clients/npm && pnpm install --frozen-lockfile
 
-      - name: Run JS WASM tests
-        run: node --test clients/npm/test/wasm.test.mjs
+      - name: Typecheck the client, its tests and its examples
+        run: cd clients/npm && ./node_modules/.bin/tsc --noEmit -p tsconfig.check.json
 
-      - name: Run JS conformance tests
-        run: node --test clients/npm/test/conformance.test.mjs
+      - name: Run the WASM bridge tests
+        run: node --test clients/npm/test/wasm.test.ts
+
+      - name: Run the conformance corpus
+        run: node --test clients/npm/test/conformance.test.ts
 
       - name: Build the package and load it from each source kind
-        run: cd clients/npm && npm run build:ts && node --test test/load.test.mjs
+        run: cd clients/npm && pnpm run build:ts && node --test test/load.test.ts
 
       - name: Upload WASM artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         continue-on-error: true
         with:
           name: query-wasm
@@ -203,9 +212,9 @@ jobs:
           - { name: "macOS", os: macos-latest, go: stable, goarch: arm64 }
           - { name: "Windows", os: windows-latest, go: stable, goarch: amd64 }
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v7
         with:
           go-version: ${{ matrix.go }}
 
@@ -224,9 +233,9 @@ jobs:
     runs-on: ${{ fromJSON(vars.CI_RUNNER || '["ubuntu-latest"]') }}
     needs: [checks]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v7
         with:
           go-version: ${{ env.GO_VERSION }}
 
@@ -247,25 +256,124 @@ jobs:
           CGO_ENABLED: "1"
         run: make -C clients/ffi test
 
-  fuzz-long:
-    name: Fuzz (weekly, 5 minutes per target)
-    if: github.event_name == 'schedule'
+  # A short pass on every push; the seed corpus already runs as unit tests in
+  # checks, and this explores from it. It is its own job rather than a step
+  # there because it needs Go 1.27 — see the long job below for why — and
+  # golangci-lint cannot read 1.27's export data, so the two cannot share a
+  # toolchain.
+  #
+  # One job rather than the long job's matrix: twelve jobs of twenty seconds
+  # each would spend more time starting up than fuzzing. The make target
+  # itself keeps going past a failing target and reports at the end, so one
+  # red target still does not hide the ones after it.
+  fuzz-short:
+    name: Fuzz (20 seconds per target)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v7
         with:
-          go-version: ${{ env.GO_VERSION }}
+          go-version: "1.27"
 
       - name: Fuzz
-        run: make fuzz FUZZTIME=5m
+        run: make fuzz FUZZTIME=20s
 
-      # A failing input is written under testdata/fuzz; keep it so it can be
-      # committed as a regression seed.
-      - name: Upload failing inputs
+      - name: Collect the failing input
         if: failure()
-        uses: actions/upload-artifact@v4
+        id: crasher
+        run: |
+          mkdir -p /tmp/crashers
+          found=$(git ls-files --others --exclude-standard -- '*testdata/fuzz/*')
+          if [ -n "$found" ]; then
+            echo "$found" | while IFS= read -r f; do
+              mkdir -p "/tmp/crashers/$(dirname "$f")"
+              cp "$f" "/tmp/crashers/$f"
+            done
+            echo "found=yes" >> "$GITHUB_OUTPUT"
+            echo "::error::a fuzz target found a crashing input; it is in the fuzz-crasher-short artifact and should be committed as a seed"
+          else
+            echo "found=no" >> "$GITHUB_OUTPUT"
+            echo "::notice::a fuzz target failed without writing a crashing input, so this is an engine or infrastructure failure rather than a find"
+          fi
+
+      - name: Upload the failing input
+        if: failure() && steps.crasher.outputs.found == 'yes'
+        uses: actions/upload-artifact@v7
         with:
-          name: fuzz-failures
-          path: "**/testdata/fuzz/"
+          name: fuzz-crasher-short
+          path: /tmp/crashers/
+
+  fuzz-long:
+    name: ${{ matrix.target }} (weekly, 5 minutes)
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    strategy:
+      # One target per job. `make fuzz` runs them in sequence and make stops
+      # at the first failure, so a single red target used to forfeit every
+      # target after it — the run that prompted this never reached
+      # FuzzBridgeComplete at all. fail-fast is off for the same reason.
+      fail-fast: false
+      matrix:
+        include:
+          - { target: FuzzParse, pkg: ./parser/ }
+          - { target: FuzzParseValue, pkg: ./parser/ }
+          - { target: FuzzParseStrict, pkg: ./parser/ }
+          - { target: FuzzCursorAt, pkg: ./parser/ }
+          - { target: FuzzArithmeticReadsTheWholeRun, pkg: ./parser/ }
+          - { target: FuzzCompileMatch, pkg: ./eval/ }
+          - { target: FuzzCompileValue, pkg: ./eval/ }
+          - { target: FuzzAt, pkg: ./complete/ }
+          - { target: FuzzValueText, pkg: ./complete/ }
+          - { target: FuzzFieldText, pkg: ./complete/ }
+          - { target: FuzzBridgeRoundTrip, pkg: ./internal/bridgejson/ }
+          - { target: FuzzBridgeComplete, pkg: ./internal/bridgejson/ }
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          # Ahead of GO_VERSION, for this job alone. 1.27 is the first
+          # release with the fix for go.dev/issue/75804: when -fuzztime
+          # expires there is a window where the coordinator's context is
+          # done but the child it compares against is not yet cancelled, so
+          # the deadline is reported as a test failure rather than
+          # suppressed. Every target is exposed to it — the first weekly run
+          # lost the race on one and reported "context deadline exceeded"
+          # with no crasher to show for it.
+          #
+          # Only this job moves: golangci-lint cannot read 1.27's export
+          # data yet, and what the module supports is go.mod's 1.25, which
+          # the portability matrix proves on every run.
+          go-version: "1.27"
+
+      - name: Fuzz ${{ matrix.target }}
+        run: go test -run='^$' -fuzz='^${{ matrix.target }}$' -fuzztime=5m ${{ matrix.pkg }}
+
+      # Go writes a failing input under testdata/fuzz. Only an untracked one
+      # is a find: the committed seed corpus lives there too, and uploading
+      # it as well made a failed run look like it had caught something.
+      - name: Collect the failing input
+        if: failure()
+        id: crasher
+        run: |
+          mkdir -p /tmp/crashers
+          found=$(git ls-files --others --exclude-standard -- '*testdata/fuzz/*')
+          if [ -n "$found" ]; then
+            echo "$found" | while IFS= read -r f; do
+              mkdir -p "/tmp/crashers/$(dirname "$f")"
+              cp "$f" "/tmp/crashers/$f"
+            done
+            echo "found=yes" >> "$GITHUB_OUTPUT"
+            echo "::error::${{ matrix.target }} found a crashing input; it is in the fuzz-crasher-${{ matrix.target }} artifact and should be committed as a seed"
+          else
+            echo "found=no" >> "$GITHUB_OUTPUT"
+            echo "::notice::${{ matrix.target }} failed without writing a crashing input, so this is an engine or infrastructure failure rather than a find"
+          fi
+
+      - name: Upload the failing input
+        if: failure() && steps.crasher.outputs.found == 'yes'
+        uses: actions/upload-artifact@v7
+        with:
+          name: fuzz-crasher-${{ matrix.target }}
+          path: /tmp/crashers/

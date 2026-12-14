@@ -1,4 +1,4 @@
-package query_test
+package sift_test
 
 import (
 	"fmt"
@@ -9,7 +9,7 @@ import (
 )
 
 func Example_parse() {
-	expr, err := query.Parse("state=draft AND total>50000")
+	expr, err := sift.Parse("state=draft AND total>50000")
 	if err != nil {
 		fmt.Println("error:", err)
 		return
@@ -24,7 +24,7 @@ func Example_parseAndValidate() {
 		{Name: "total", Type: validate.TypeDecimal, AllowedOps: validate.NumericOps},
 	}
 
-	expr, err := query.ParseAndValidate("state=draft AND total>50000", fields)
+	expr, err := sift.ParseAndValidate("state=draft AND total>50000", fields)
 	if err != nil {
 		fmt.Println("error:", err)
 		return
@@ -37,7 +37,7 @@ func Example_parseAndValidate() {
 }
 
 func Example_fields() {
-	expr, _ := query.Parse("(labels.dev=jane OR labels.env=bar) AND NOT cluster=demo")
+	expr, _ := sift.Parse("(labels.dev=jane OR labels.env=bar) AND NOT cluster=demo")
 	for _, fp := range ast.Fields(expr) {
 		fmt.Println(fp.String())
 	}
@@ -56,7 +56,7 @@ func Example_roundTrip() {
 		"created_at:2026-01-01..2026-03-31",
 	}
 	for _, q := range queries {
-		expr, _ := query.Parse(q)
+		expr, _ := sift.Parse(q)
 		fmt.Println(ast.String(expr))
 	}
 	// Output:

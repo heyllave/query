@@ -1,0 +1,373 @@
+---
+import "../styles/fonts.css";
+import "../styles/landing.css";
+import Logo from "../components/Logo.astro";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { gzipSync } from "node:zlib";
+
+// Build-time facts, so the page cannot drift from reality: the released
+// version is the changelog's newest version heading, and the engine size is
+// the actual gzipped size of the wasm this deploy ships.
+// Resolved from the build's working directory (docs/) rather than
+// import.meta.url: Astro 7 executes prerender chunks from dist/.prerender,
+// where module-relative paths no longer reach the repo.
+const changelog = readFileSync(join(process.cwd(), "..", "CHANGELOG.md"), "utf8");
+const version = changelog.match(/^## (v\d+\.\d+)/m)?.[1] ?? "dev";
+const wasmPath = join(process.cwd(), "public", "assets", "query.wasm");
+const engineMB = (gzipSync(readFileSync(wasmPath)).length / 1048576).toFixed(1);
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>sift — a small filter language for search bars, APIs and SQL</title>
+    <meta
+      name="description"
+      content="A small, zero-dependency filter language. Parses in the browser, matches records, compiles to parameterized SQL. Go, TypeScript and C, one engine."
+    />
+    <link rel="icon" type="image/svg+xml" href="assets/logo.svg" />
+    <link rel="icon" type="image/svg+xml" sizes="16x16" href="assets/favicon-16.svg" />
+    <link
+      rel="preload"
+      href="assets/fonts/JetBrainsMono-Regular.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <link rel="preload" href="assets/query.wasm" as="fetch" />
+    <link rel="canonical" href="https://heyllave.github.io/query/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="sift" />
+    <meta
+      property="og:title"
+      content="sift — a small filter language for search bars, APIs and SQL"
+    />
+    <meta
+      property="og:description"
+      content="Zero dependencies. Parses in the browser, matches records, compiles to parameterized SQL. Go, TypeScript and C, one engine."
+    />
+    <meta property="og:url" content="https://heyllave.github.io/query/" />
+    <meta property="og:image" content="https://heyllave.github.io/query/assets/og.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta
+      name="twitter:title"
+      content="sift — a small filter language for search bars, APIs and SQL"
+    />
+    <meta
+      name="twitter:description"
+      content="Zero dependencies. Parses in the browser, matches records, compiles to parameterized SQL. Go, TypeScript and C, one engine."
+    />
+    <meta name="twitter:image" content="https://heyllave.github.io/query/assets/og.png" />
+  </head>
+  <body>
+    <div class="wrap">
+      <nav>
+        <span class="brand">
+          <Logo /> sift <span class="v">{version}</span>
+        </span>
+        <span class="links">
+          <a href="#play">Playground</a>
+          <a href="#show">Showcase</a>
+          <a href="#features">Library</a>
+          <a href="language/">Docs</a>
+          <a href="https://github.com/heyllave/query" class="gh">
+            GitHub ↗
+          </a>
+        </span>
+      </nav>
+
+      <section class="hero">
+        <h1>
+          One filter language for the search bar, the API and the <span class="g-kw">WHERE</span>{" "}
+          clause.
+        </h1>
+        <p class="lead">
+          One small query language that parses in the browser, matches your records, and compiles to
+          parameterized SQL on the server. This page runs the real engine. Try it below.
+        </p>
+        <div class="install">
+          <div class="cmd">
+            <div class="cmd-line">
+              <span class="p">$</span> go get github.com/heyllave/query{" "}
+              <button data-copy="go get github.com/heyllave/query">copy</button>
+            </div>
+            <div class="cmd-out">go: added github.com/heyllave/query {version}.0</div>
+          </div>
+          <p class="cap">
+            That one line is the entire download: sift uses the Go standard library and nothing
+            else. <a href="typescript/">TypeScript and C clients</a> ship in the repo.
+          </p>
+        </div>
+      </section>
+    </div>
+
+    <div class="wrap-wide">
+      <div class="pg" id="play">
+        <div class="pg-bar">
+          <div class="files">
+            <button class="file on" data-file="query">
+              query.sift <span class="dot ok" id="dot-query"></span>
+            </button>
+            <button class="file" data-file="fields">
+              fields.json <span class="dot ok" id="dot-fields"></span>
+            </button>
+            <button class="file" data-file="record">
+              records.json <span class="dot ok" id="dot-record"></span>
+            </button>
+          </div>
+          <div class="run">
+            <span class="live"></span> runs as you type
+          </div>
+        </div>
+        <div class="pg-main">
+          <div class="editor">
+            <div class="qwrap jwrap on" id="w-query">
+              <div class="qhi" id="pg-hl" aria-hidden="true"></div>
+              <input
+                id="pg-query"
+                class="qin"
+                type="text"
+                spellcheck="false"
+                autocomplete="off"
+                autocapitalize="off"
+                role="combobox"
+                aria-label="Query"
+                autocorrect="off"
+                enterkeyhint="go"
+                aria-autocomplete="list"
+                aria-controls="pg-ac"
+                aria-expanded="false"
+                value="labels.team=payments AND replicas>=2 AND created_at>=now()-90d"
+              />
+              <span class="kbd-hint" aria-hidden="true">
+                /
+              </span>
+              <div class="qtip" id="pg-qtip" hidden>
+                <div class="t" id="pg-qtip-t"></div>
+                <div class="d" id="pg-qtip-d"></div>
+              </div>
+              <div class="ac" id="pg-ac" hidden>
+                <div class="ac-head" id="pg-ac-head"></div>
+                <ul id="pg-ac-list" role="listbox" aria-label="Suggestions"></ul>
+                <div class="foot">
+                  <span>
+                    <kbd>↑</kbd>
+                    <kbd>↓</kbd> move
+                  </span>
+                  <span>
+                    <kbd>⏎</kbd> accept
+                  </span>
+                  <span>
+                    <kbd>esc</kbd> close
+                  </span>
+                </div>
+              </div>
+            </div>
+            <div class="jwrap" id="w-fields">
+              <div class="jbox">
+                <button class="fmt" data-fmt="pg-fields" type="button">
+                  format
+                </button>
+                <div class="jgutter" id="pg-fields-gut" aria-hidden="true"></div>
+                <div class="jedit">
+                  <pre class="jhl" id="pg-fields-hl" aria-hidden="true"></pre>
+                  <textarea id="pg-fields" class="json" spellcheck="false" wrap="off"></textarea>
+                </div>
+              </div>
+            </div>
+            <div class="jwrap" id="w-record">
+              <div class="jbox">
+                <button class="fmt" data-fmt="pg-record" type="button">
+                  format
+                </button>
+                <div class="jgutter" id="pg-record-gut" aria-hidden="true"></div>
+                <div class="jedit">
+                  <pre class="jhl" id="pg-record-hl" aria-hidden="true"></pre>
+                  <textarea id="pg-record" class="json" spellcheck="false" wrap="off"></textarea>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="out">
+            <div class="otabs">
+              <button
+                class="on"
+                data-tab="match"
+                title="Does the record satisfy the query? With a per-condition breakdown."
+              >
+                Match
+              </button>
+              <button
+                data-tab="sql"
+                title="The same query lowered to parameterized SQL, live from the parse tree."
+              >
+                SQL
+              </button>
+              <button
+                data-tab="tree"
+                title="The abstract syntax tree the parser built, drawn compactly."
+              >
+                Tree
+              </button>
+              <button
+                data-tab="json"
+                title="The raw tree as JSON — the wire format the clients exchange."
+              >
+                JSON
+              </button>
+            </div>
+            <div class="opane" data-pane="match">
+              <div class="verdict" id="pg-verdict" aria-live="polite">
+                <span class="vd"></span>
+                <span id="pg-verdict-text">Loading the engine…</span>
+              </div>
+              <ul class="results" id="pg-results"></ul>
+              <div class="conds-label" id="pg-conds-label" hidden>
+                conditions · <span id="pg-conds-rec"></span>
+              </div>
+              <ul class="conds" id="pg-conds"></ul>
+              <div class="vsub" id="pg-vsub"></div>
+              <p class="mark" id="pg-mark" hidden></p>
+              <ul class="errs" id="pg-errors" hidden></ul>
+            </div>
+            <div class="opane" data-pane="sql" hidden>
+              <pre class="code2" id="pg-sql"></pre>
+              <div class="pane-note">
+                Illustrative Postgres lowering, generated in this page from the real parse tree. The
+                library hands you the tree; the SQL is your visitor — see{" "}
+                <span class="pn-em">examples/sql</span>.
+              </div>
+            </div>
+            <div class="opane" data-pane="tree" hidden>
+              <pre class="code2" id="pg-tree"></pre>
+            </div>
+            <div class="opane" data-pane="json" hidden>
+              <pre class="code2" id="pg-json"></pre>
+            </div>
+          </div>
+        </div>
+        <div class="status">
+          <span>sift · wasm · {engineMB} MB gz</span>
+          <span id="st-pos">Ln 1, Col 1</span>
+          <span id="st-valid">—</span>
+          <span id="st-match">—</span>
+          <span id="st-time"></span>
+          <span class="tok" id="st-tok" aria-live="off"></span>
+        </div>
+      </div>
+
+      <div class="gal-filter">
+        <input
+          id="pg-filter"
+          aria-label="Filter examples"
+          type="text"
+          placeholder="filter examples… (e.g. now, IN, labels)"
+          spellcheck="false"
+        />
+        <span class="count" id="pg-filter-count"></span>
+      </div>
+      <div class="gallery" id="pg-gallery"></div>
+    </div>
+
+    <div class="wrap">
+      <section class="show" id="show">
+        <h2>The same query, three runtimes</h2>
+        <p class="s">
+          A filter typed by a user becomes a matcher in the browser, a compiled program in Go, and a
+          parameterized WHERE clause in your database. One grammar, so it means one thing.
+        </p>
+        <div class="box">
+          <div class="bar">
+            <button class="on" data-sc="go">
+              main.go
+            </button>
+            <button data-sc="ts">app.ts</button>
+            <button data-sc="sql">query.sql</button>
+          </div>
+          <pre
+            data-scp="go"
+            is:raw
+          ><span class="sc-kw">import</span> <span class="sc-s">"github.com/heyllave/query/eval"</span>
+
+prog, err := eval.<span class="sc-f">Compile</span>(<span class="sc-s">"status=ready AND replicas>=2"</span>, fields)
+<span class="sc-kw">if</span> err != <span class="sc-kw">nil</span> { <span class="sc-c">// a typed error with position and hint</span> }
+
+prog.<span class="sc-f">Match</span>(record)        <span class="sc-c">// true — compiled once, matched millions of times</span></pre>
+          <pre
+            data-scp="ts"
+            is:raw
+            hidden
+          ><span class="sc-kw">import</span> { parseAndValidate, match } <span class="sc-kw">from</span> <span class="sc-s">"@trazo/query"</span>;
+
+<span class="sc-kw">const</span> tree = <span class="sc-f">parseAndValidate</span>(<span class="sc-s">"status=ready AND replicas>=2"</span>, fields);
+<span class="sc-f">match</span>(query, fields, record);  <span class="sc-c">// true — the same WASM engine as this page</span></pre>
+          <pre
+            data-scp="sql"
+            is:raw
+            hidden
+          ><span class="sc-kw">SELECT</span> * <span class="sc-kw">FROM</span> services
+<span class="sc-kw">WHERE</span> status = <span class="sc-t">$1</span> <span class="sc-kw">AND</span> replicas >= <span class="sc-t">$2</span>
+<span class="sc-c">-- $1 = 'ready', $2 = 2 — every literal bound, every field allow-listed</span></pre>
+        </div>
+      </section>
+
+      <section class="feat" id="features">
+        <h2>Built to be embedded</h2>
+        <p class="s">
+          sift is a library, not a service: five small packages a host embeds to parse, validate,
+          complete and evaluate — and a tree your code can lower to anything.
+        </p>
+        <div class="grid">
+          <div class="card">
+            <h3>Zero dependencies</h3>
+            <p>
+              Pure Go, standard library only. Compiles to WASM or a C shared library for every other
+              language.
+            </p>
+          </div>
+          <div class="card">
+            <h3>Same answer in every runtime</h3>
+            <p>
+              Go, TypeScript and C run one conformance corpus, and the parser is fuzzed in CI; no
+              query string panics it.
+            </p>
+          </div>
+          <div class="card">
+            <h3>SQL-safe by design</h3>
+            <p>
+              The library never builds SQL strings. You lower a validated tree — every literal a
+              parameter.
+            </p>
+          </div>
+          <div class="card">
+            <h3>Completion built in</h3>
+            <p>
+              Fields, operators and values suggested at any cursor. The autocomplete above ships in
+              the box.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <footer>
+        <span class="brand brand-sm">
+          <Logo /> sift
+        </span>
+        <span>Apache-2.0 · Signadot</span>
+        <span class="links">
+          <a href="language/">Docs</a>
+          <a href="https://github.com/heyllave/query">GitHub</a>
+          <a href="https://github.com/heyllave/query/blob/main/CHANGELOG.md">Changelog</a>
+        </span>
+      </footer>
+    </div>
+
+    <script is:inline src="assets/wasm_exec.js"></script>
+    <script src="../scripts/playground.ts"></script>
+  </body>
+</html>

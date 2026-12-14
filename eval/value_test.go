@@ -175,7 +175,7 @@ func TestCompileValue_ListOperations(t *testing.T) {
 	// Field-valued lists feed list-aware built-ins: len() counts elements and
 	// first() returns a scalar element.
 	fields := []validate.FieldConfig{
-		{Name: "tags", Type: validate.TypeText, AllowedOps: validate.TextOps},
+		{Name: "tags", Type: validate.TypeList},
 	}
 	rec := map[string]any{"tags": []any{"urgent", "blocked"}}
 
@@ -216,8 +216,10 @@ func TestCompileValue_ListOperations(t *testing.T) {
 //     string form case-insensitively, the same as a plain string value.
 func TestListValueOnBooleanPath(t *testing.T) {
 	t.Run("len over list field counts elements", func(t *testing.T) {
+		// The ops a list declares govern reads through a function, so len()
+		// may be compared with the numeric operators.
 		fields := []validate.FieldConfig{
-			{Name: "tags", Type: validate.TypeInteger, AllowedOps: validate.NumericOps},
+			{Name: "tags", Type: validate.TypeList, AllowedOps: validate.NumericOps},
 		}
 		rec := map[string]any{"tags": []any{"a", "b", "c"}}
 		cases := []struct {

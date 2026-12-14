@@ -1,0 +1,489 @@
+---
+import "../styles/fonts.css";
+// Layout for every documentation page. The sidebar is built from the pages'
+// own front matter (title, nav_order, parent), the same fields the pages
+// always carried, so adding a page is just adding a markdown file.
+interface Props {
+  frontmatter: { title: string };
+  headings?: { depth: number; slug: string; text: string }[];
+}
+const { frontmatter, headings } = Astro.props;
+
+const mods = import.meta.glob<{
+  frontmatter: { title: string; nav_order?: number; parent?: string };
+}>("../pages/*.md", { eager: true });
+const pages = Object.entries(mods).map(([path, mod]) => ({
+  slug: path.replace("../pages/", "").replace(".md", ""),
+  title: mod.frontmatter.title,
+  order: Number(mod.frontmatter.nav_order ?? 99),
+  parent: mod.frontmatter.parent ?? null,
+}));
+const tops = pages.filter((p) => !p.parent).sort((a, b) => a.order - b.order);
+const groups = tops.map((top) => ({
+  top,
+  items: [top, ...pages.filter((p) => p.parent === top.title).sort((a, b) => a.order - b.order)],
+}));
+const current = frontmatter.title;
+const onPage = (headings ?? []).filter((h) => h.depth === 2);
+const pageUrl =
+  "https://heyllave.github.io" + Astro.url.pathname + (Astro.url.pathname.endsWith("/") ? "" : "/");
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{frontmatter.title} — sift</title>
+    <meta name="description" content={`sift documentation: ${frontmatter.title}`} />
+    <link rel="icon" type="image/svg+xml" href="../assets/logo.svg" />
+    <link rel="canonical" href={pageUrl} />
+    <meta property="og:type" content="article" />
+    <meta property="og:site_name" content="sift" />
+    <meta property="og:title" content={`${frontmatter.title} — sift`} />
+    <meta property="og:description" content={`sift documentation: ${frontmatter.title}`} />
+    <meta property="og:url" content={pageUrl} />
+    <meta property="og:image" content="https://heyllave.github.io/query/assets/og.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={`${frontmatter.title} — sift`} />
+    <meta name="twitter:image" content="https://heyllave.github.io/query/assets/og.png" />
+  </head>
+  <body>
+    <a class="skip" href="#doc-main">
+      Skip to content
+    </a>
+    <header class="top">
+      <a class="brand" href="../">
+        <svg width="20" height="22" viewBox="10 6 44 52" aria-hidden="true">
+          <g fill="currentColor">
+            <path d="M32 8 L37 13 L32 18 L27 13 Z" opacity=".4" />
+            <path d="M25 15 L30 20 L25 25 L20 20 Z" opacity=".55" />
+            <path d="M39 15 L44 20 L39 25 L34 20 Z" opacity=".55" />
+            <path d="M18 22 L23 27 L18 32 L13 27 Z" opacity=".4" />
+            <path d="M32 22 L37 27 L32 32 L27 27 Z" opacity=".8" />
+            <path d="M46 22 L51 27 L46 32 L41 27 Z" opacity=".4" />
+            <path d="M25 29 L30 34 L25 39 L20 34 Z" opacity=".55" />
+            <path d="M39 29 L44 34 L39 39 L34 34 Z" opacity=".55" />
+            <path d="M18 36 L23 41 L18 46 L13 41 Z" opacity=".3" />
+            <path d="M46 36 L51 41 L46 46 L41 41 Z" opacity=".3" />
+            <path d="M25 43 L30 48 L25 53 L20 48 Z" opacity=".3" />
+            <path d="M39 43 L44 48 L39 53 L34 48 Z" opacity=".3" />
+          </g>
+          <path d="M32 36 L38 42 L32 48 L26 42 Z" fill="#ffa057" />
+          <path d="M32 50 L35 53 L32 56 L29 53 Z" fill="#ffa057" opacity=".5" />
+        </svg>
+        sift
+      </a>
+      <span class="right">
+        <a href="../#play">Playground</a>
+        <a href="https://github.com/heyllave/query">GitHub</a>
+      </span>
+    </header>
+    <div class="shell">
+      <aside>
+        <nav>
+          <div class="grp">
+            <div class="h">sift</div>
+            <a href="../">Overview</a>
+            <a href="../#play">Playground</a>
+          </div>
+          {groups.map(({ top, items }) => (
+            <div class="grp">
+              <div class="h">{top.title}</div>
+              {items.map((p) => (
+                <a href={`../${p.slug}/`} class={p.title === current ? "on" : ""}>
+                  {p.title}
+                </a>
+              ))}
+            </div>
+          ))}
+        </nav>
+      </aside>
+      <main id="doc-main">
+        <details class="m-nav">
+          <summary>Documentation menu</summary>
+          {groups.map(({ top, items }) => (
+            <div class="grp">
+              <div class="h">{top.title}</div>
+              {items.map((p) => (
+                <a href={`../${p.slug}/`} class={p.title === current ? "on" : ""}>
+                  {p.title}
+                </a>
+              ))}
+            </div>
+          ))}
+        </details>
+        {onPage.length >= 3 && (
+          <div class="onpage">
+            <div class="h">On this page</div>
+            {onPage.map((h) => (
+              <a href={`#${h.slug}`}>{h.text}</a>
+            ))}
+          </div>
+        )}
+        <slot />
+        <footer>
+          <span>sift · Apache-2.0 · an open-source project by Signadot</span>
+        </footer>
+      </main>
+    </div>
+    <script>
+      // Hover anchors on h2s, and the on-this-page list tracks the section
+      // in view.
+      const main = document.getElementById("doc-main");
+      const links = new Map<string, HTMLAnchorElement>();
+      document.querySelectorAll<HTMLAnchorElement>(".onpage a[href^='#']").forEach((a) => {
+        links.set(decodeURIComponent(a.hash.slice(1)), a);
+      });
+      main?.querySelectorAll("h2[id]").forEach((h) => {
+        const a = document.createElement("a");
+        a.className = "anchor";
+        a.href = "#" + h.id;
+        a.textContent = "#";
+        a.setAttribute("aria-label", "Link to this section");
+        h.appendChild(a);
+      });
+      if (links.size) {
+        const seen = new Map<string, boolean>();
+        const paint = () => {
+          let current = "";
+          for (const [id, vis] of seen)
+            if (vis) {
+              current = id;
+              break;
+            }
+          links.forEach((a, id) => a.classList.toggle("on", id === current));
+        };
+        const obs = new IntersectionObserver(
+          (entries) => {
+            for (const e of entries) seen.set(e.target.id, e.isIntersecting);
+            paint();
+          },
+          { rootMargin: "-64px 0px -70% 0px" },
+        );
+        main?.querySelectorAll("h2[id]").forEach((h) => {
+          seen.set(h.id, false);
+          obs.observe(h);
+        });
+      }
+    </script>
+  </body>
+</html>
+
+<style is:global>
+  :root {
+    --sans: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    --bg: #121319;
+    --panel: #1a1c22;
+    --panel2: #16171c;
+    --line: #2a2d36;
+    --line2: #23252c;
+    --ink: #eceef3;
+    --mut: #8b8f9c;
+    --faint: #828792;
+    --amber: #ffa057;
+    --green: #58d68a;
+  }
+  * {
+    box-sizing: border-box;
+  }
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    margin: 0;
+    font-family: var(--sans);
+    color: var(--ink);
+    background: var(--bg);
+    -webkit-font-smoothing: antialiased;
+    line-height: 1.65;
+  }
+  a {
+    color: var(--amber);
+    text-decoration: none;
+  }
+  a:hover {
+    text-decoration: underline;
+  }
+  .top {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    padding: 0.85rem 1.2rem;
+    border-bottom: 1px solid var(--line2);
+    background: var(--panel2);
+    position: sticky;
+    top: 0;
+    z-index: 20;
+  }
+  .brand {
+    font-family: var(--mono);
+    font-weight: 700;
+    font-size: 1.05rem;
+    letter-spacing: -0.02em;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    color: var(--ink);
+  }
+  .brand:hover {
+    text-decoration: none;
+  }
+  .top .right {
+    margin-left: auto;
+    display: flex;
+    gap: 1rem;
+    font-size: 0.82rem;
+  }
+  .top .right a {
+    color: var(--mut);
+  }
+  .top .right a:hover {
+    color: var(--ink);
+    text-decoration: none;
+  }
+  .shell {
+    display: grid;
+    grid-template-columns: 230px minmax(0, 1fr);
+    max-width: 1160px;
+    margin: 0 auto;
+    gap: 2.5rem;
+    padding: 0 1.2rem;
+  }
+  aside {
+    padding: 1.6rem 0 3rem;
+    border-right: 1px solid var(--line2);
+  }
+  aside nav {
+    position: sticky;
+    top: 4rem;
+    display: grid;
+    gap: 1.1rem;
+    padding-right: 1.2rem;
+  }
+  .grp .h {
+    font-family: var(--mono);
+    font-size: 0.62rem;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--faint);
+    margin-bottom: 0.4rem;
+  }
+  .grp a {
+    display: block;
+    font-size: 0.84rem;
+    color: var(--mut);
+    padding: 0.22rem 0;
+  }
+  .grp a:hover {
+    color: var(--ink);
+    text-decoration: none;
+  }
+  .grp a.on {
+    color: var(--amber);
+    font-weight: 600;
+  }
+  main {
+    padding: 1.8rem 0 4rem;
+    min-width: 0;
+  }
+  main h1 {
+    font-weight: 740;
+    letter-spacing: -0.03em;
+    line-height: 1.1;
+    font-size: 2rem;
+    margin: 0.4rem 0 1rem;
+  }
+  main h2 {
+    font-weight: 680;
+    letter-spacing: -0.02em;
+    font-size: 1.3rem;
+    margin: 2.2rem 0 0.7rem;
+    padding-top: 0.6rem;
+    border-top: 1px solid var(--line2);
+  }
+  main h3 {
+    font-weight: 650;
+    font-size: 1.02rem;
+    margin: 1.6rem 0 0.5rem;
+  }
+  main p,
+  main li {
+    color: #c9ccd6;
+    font-size: 0.95rem;
+    max-width: 46rem;
+  }
+  main li {
+    margin: 0.25rem 0;
+  }
+  main strong {
+    color: var(--ink);
+  }
+  code {
+    font-family: var(--mono);
+    font-size: 0.86em;
+    background: #20222a;
+    border: 1px solid var(--line2);
+    border-radius: 5px;
+    padding: 0.08em 0.35em;
+    color: #e3e5ee;
+  }
+  pre {
+    background: var(--panel) !important;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 0.9rem 1rem;
+    overflow-x: auto;
+    max-width: 52rem;
+  }
+  pre code {
+    background: none;
+    border: 0;
+    padding: 0;
+    font-size: 0.82rem;
+    line-height: 1.6;
+  }
+  table {
+    border-collapse: collapse;
+    display: block;
+    overflow-x: auto;
+    max-width: 100%;
+    margin: 1rem 0;
+  }
+  th,
+  td {
+    border: 1px solid var(--line);
+    padding: 0.5rem 0.75rem;
+    font-size: 0.87rem;
+    text-align: left;
+    vertical-align: top;
+  }
+  th {
+    background: var(--panel2);
+    color: var(--ink);
+    font-weight: 620;
+  }
+  td {
+    color: #c9ccd6;
+  }
+  td code,
+  th code {
+    white-space: nowrap;
+  }
+  blockquote {
+    margin: 1rem 0;
+    padding: 0.6rem 1rem;
+    border-left: 3px solid var(--amber);
+    background: var(--panel);
+    border-radius: 0 8px 8px 0;
+    color: var(--mut);
+  }
+  hr {
+    border: 0;
+    border-top: 1px solid var(--line2);
+    margin: 2rem 0;
+  }
+  .onpage {
+    margin: 1.2rem 0 0;
+    padding: 0.8rem 1rem;
+    border: 1px solid var(--line2);
+    border-radius: 10px;
+    background: var(--panel);
+    max-width: 46rem;
+  }
+  .onpage .h {
+    font-family: var(--mono);
+    font-size: 0.62rem;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--faint);
+    margin-bottom: 0.4rem;
+  }
+  .onpage a {
+    display: inline-block;
+    font-size: 0.82rem;
+    color: var(--mut);
+    margin: 0.1rem 0.9rem 0.1rem 0;
+  }
+  .onpage a:hover {
+    color: var(--amber);
+  }
+  footer {
+    border-top: 1px solid var(--line2);
+    margin-top: 1rem;
+    padding: 1.4rem 0 2.5rem;
+    color: var(--faint);
+    font-size: 0.78rem;
+    display: flex;
+    gap: 1rem;
+    flex-wrap: wrap;
+  }
+  .skip {
+    position: absolute;
+    left: -200vw;
+    top: 0.6rem;
+    z-index: 30;
+    background: var(--panel);
+    border: 1px solid var(--amber);
+    border-radius: 6px;
+    padding: 0.4rem 0.8rem;
+    color: var(--ink);
+  }
+  .skip:focus {
+    left: 0.6rem;
+  }
+  main h2,
+  main h3 {
+    scroll-margin-top: 4rem;
+  }
+  main h2 .anchor {
+    opacity: 0;
+    margin-left: 0.4rem;
+    color: var(--faint);
+    text-decoration: none;
+    font-weight: 400;
+  }
+  main h2:hover .anchor,
+  main h2 .anchor:focus-visible {
+    opacity: 1;
+  }
+  .onpage a.on {
+    color: var(--amber);
+  }
+  button:focus-visible,
+  a:focus-visible {
+    outline: 2px solid var(--amber);
+    outline-offset: 2px;
+  }
+  details.m-nav {
+    display: none;
+  }
+  @media (max-width: 880px) {
+    .shell {
+      display: block;
+    }
+    aside {
+      display: none;
+    }
+    details.m-nav {
+      display: block;
+      margin: 1rem 0 0;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: var(--panel);
+    }
+    details.m-nav summary {
+      padding: 0.6rem 0.9rem;
+      font-family: var(--mono);
+      font-size: 0.78rem;
+      color: var(--mut);
+      cursor: pointer;
+    }
+    details.m-nav .grp {
+      padding: 0.4rem 0.9rem 0.8rem;
+    }
+  }
+</style>

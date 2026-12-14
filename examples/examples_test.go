@@ -15,6 +15,7 @@ import (
 // An example that takes no arguments has one empty list.
 var cases = map[string][][]string{
 	"colombia":        {{}},
+	"complete":        {{}},
 	"customvalidator": {{}},
 	"explain":         {{}},
 	"filter":          {{}},
@@ -31,6 +32,7 @@ var cases = map[string][][]string{
 		{"orders@(status=shipped)"},
 		{"name!=Jo*"},
 		{"lower(name)=john*"},
+		{"labels.team=payments"},
 	},
 	"struct": {{}},
 	"value":  {{}},
@@ -39,7 +41,11 @@ var cases = map[string][][]string{
 // rejected are inputs an example must refuse with a non-zero exit, so the
 // allowlists it demonstrates are known to hold.
 var rejected = map[string][]string{
-	"sql": {"pg_sleep(10)", "nope=1", "secret>a"},
+	"sql": {
+		"pg_sleep(10)", "nope=1", "secret>a",
+		// A field name is text the query supplies; these parse.
+		`"1=1 OR state"=x`, `["tenant='other' OR tenant"]=acme`, `["1=1) OR (state"]`,
+	},
 }
 
 func TestExamples(t *testing.T) {
@@ -97,6 +103,54 @@ func TestSQLExample_LikeDeclaresItsEscapeCharacter(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestSQLExample_NestedKeyIsBound guards the other half of the allowlist: a
+// nested field accepts any key, so the key is caller-supplied text that
+// passes validation. It must reach the database as a parameter and never as
+// part of the clause.
+func TestSQLExample_NestedKeyIsBound(t *testing.T) {
+	if testing.Short() {
+		t.Skip("examples are run with `go run`, skipped in -short mode")
+	}
+	goBin, err := exec.LookPath("go")
+	if err != nil {
+		t.Skip("go toolchain not on PATH")
+	}
+	tests := []struct {
+		query string
+		where string
+		key   string
+	}{
+		{`labels.team=payments`, `(invoices.labels ->> $1) = $2`, "team"},
+		{`labels.example.com/team=pay*`, `(invoices.labels ->> $1) LIKE $2 ESCAPE '\'`, "example.com/team"},
+		{`["labels.x' OR '1'='1"]=a`, `(invoices.labels ->> $1) = $2`, "x' OR '1'='1"},
+		{`["labels.x = '' OR 1=1 --"]=a`, `(invoices.labels ->> $1) = $2`, "x = '' OR 1=1 --"},
+		{`["labels.x') OR ('1'='1"]`, `(invoices.labels ->> $1) IS NOT NULL`, "x') OR ('1'='1"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.query, func(t *testing.T) {
+			out := run(t, goBin, "sql", []string{tt.query}, true)
+
+			where, params := outputLine(out, "WHERE:"), outputLine(out, "Params:")
+			if where != tt.where {
+				t.Errorf("WHERE is %q, want %q", where, tt.where)
+			}
+			if !strings.HasPrefix(params, "["+tt.key+" ") && params != "["+tt.key+"]" {
+				t.Errorf("key %q is not the first parameter in %q", tt.key, params)
+			}
+		})
+	}
+}
+
+// outputLine is the text after label on the line of out that starts with it.
+func outputLine(out, label string) string {
+	for _, line := range strings.Split(out, "\n") {
+		if rest, ok := strings.CutPrefix(line, label); ok {
+			return strings.TrimSpace(rest)
+		}
+	}
+	return ""
 }
 
 func run(t *testing.T, goBin, name string, args []string, wantOK bool) string {

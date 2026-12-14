@@ -96,7 +96,7 @@ func TestSelectorPath(t *testing.T) {
 		Base:     &ast.PresenceExpr{Field: ast.FieldPath{"items"}},
 		Selector: "first",
 	}
-	m := compileMatcher(first, BuiltinFunctions())
+	m := compileMatcher(first, BuiltinFunctions(), nil)
 	got := m(func(f string) (any, bool) {
 		if f == "items" {
 			return []any{"a"}, true
@@ -116,7 +116,7 @@ func TestSelectorPath(t *testing.T) {
 			Value:    ast.Value{Type: ast.ValueString, Str: "draft"},
 		},
 	}
-	m = compileMatcher(inner, BuiltinFunctions())
+	m = compileMatcher(inner, BuiltinFunctions(), nil)
 	got = m(func(f string) (any, bool) {
 		if f == "items" {
 			return []any{map[string]any{"name": "draft"}}, true
