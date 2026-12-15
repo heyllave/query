@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/heyllave/query"
+	sift "github.com/heyllave/query"
 	"github.com/heyllave/query/parser"
 	"github.com/heyllave/query/validate"
 )

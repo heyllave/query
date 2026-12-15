@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/heyllave/query"
+	sift "github.com/heyllave/query"
 	"github.com/heyllave/query/complete"
 	"github.com/heyllave/query/parser"
 	"github.com/heyllave/query/validate"

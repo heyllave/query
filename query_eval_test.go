@@ -4,7 +4,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/heyllave/query"
+	sift "github.com/heyllave/query"
 	"github.com/heyllave/query/eval"
 	"github.com/heyllave/query/validate"
 )
