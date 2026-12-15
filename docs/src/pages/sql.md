@@ -29,7 +29,7 @@ A field that is not in the list is an error. A field that allows only `=` and `!
 ## 2. Validate, and name the functions you can translate
 
 ```go
-expr, err := sift.Parse(q)
+expr, err := query.Parse(q)
 if err != nil {
     return err // parser.ErrorList: coded, positioned
 }

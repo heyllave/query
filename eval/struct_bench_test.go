@@ -8,12 +8,12 @@ import (
 )
 
 type benchInvoice struct {
-	State     string    `sift:"state"`
-	Total     float64   `sift:"total"`
-	Items     int       `sift:"items"`
-	Country   string    `sift:"country"`
-	CreatedAt time.Time `sift:"created_at"`
-	Active    bool      `sift:"active"`
+	State     string    `query:"state"`
+	Total     float64   `query:"total"`
+	Items     int       `query:"items"`
+	Country   string    `query:"country"`
+	CreatedAt time.Time `query:"created_at"`
+	Active    bool      `query:"active"`
 	Internal  string    // untagged
 }
 

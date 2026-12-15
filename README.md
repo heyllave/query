@@ -1,8 +1,8 @@
-# sift
+# query
 
 [![CI](https://github.com/heyllave/query/actions/workflows/ci.yml/badge.svg)](https://github.com/heyllave/query/actions/workflows/ci.yml)
 
-`sift` is a pure Go query language library. It handles lexing, parsing, AST construction, validation, and evaluation of a unified query syntax used across all clients (CLI, Web UI, API, VS Code, WASM). Import `github.com/heyllave/query` and write `sift.Parse`.
+`query` is a pure Go query language library. It handles lexing, parsing, AST construction, validation, and evaluation of a unified query syntax used across all clients (CLI, Web UI, API, VS Code, WASM). Import `github.com/heyllave/query` and write `query.Parse`.
 
 Zero external dependencies. Compiles to WebAssembly.
 
@@ -23,19 +23,19 @@ go get github.com/heyllave/query
 
 | Package | Purpose |
 |---------|---------|
-| `sift` | Top-level API: `Parse()`, `Validate()`, `ParseAndValidate()`, and one-shot `Match()` / `Eval()` |
-| `sift/token` | Lexical token types and position tracking |
-| `sift/ast` | AST nodes, `Visitor[T]` pattern, `Walk`, `String` |
-| `sift/parser` | Lexer and recursive descent parser |
-| `sift/validate` | Field configuration and AST validation |
-| `sift/eval` | Compile-and-match engine (`Compile`/`Match`), value evaluation (`CompileValue`/`Eval`), functions, struct binding |
-| `sift/complete` | Completion for a query being typed: what belongs at the cursor, and what the schema can suggest there |
+| `query` | Top-level API: `Parse()`, `Validate()`, `ParseAndValidate()`, and one-shot `Match()` / `Eval()` |
+| `query/token` | Lexical token types and position tracking |
+| `query/ast` | AST nodes, `Visitor[T]` pattern, `Walk`, `String` |
+| `query/parser` | Lexer and recursive descent parser |
+| `query/validate` | Field configuration and AST validation |
+| `query/eval` | Compile-and-match engine (`Compile`/`Match`), value evaluation (`CompileValue`/`Eval`), functions, struct binding |
+| `query/complete` | Completion for a query being typed: what belongs at the cursor, and what the schema can suggest there |
 
 **Lightweight core.** A host that only parses and validates — turning a query
 into SQL, a filter, or JSON, and rejecting bad input — imports `token`, `ast`,
 `parser`, `validate` and, optionally, `complete`. These never import the
 evaluator, the CLI, or the WASM/C bridges, so none of that surface is compiled
-into such a build. Importing the top-level `sift` package or `sift/eval`
+into such a build. Importing the top-level `query` package or `query/eval`
 brings in the evaluator and its functions. The boundary is enforced by a test
 (`boundary_test.go`), and the whole module is zero-dependency.
 
@@ -43,14 +43,14 @@ brings in the evaluator and its functions. The boundary is enforced by a test
 
 ```go
 // Parse
-expr, err := sift.Parse("state=draft AND total>50000")
+expr, err := query.Parse("state=draft AND total>50000")
 
 // Validate
 fields := []validate.FieldConfig{
     {Name: "state", Type: validate.TypeText, AllowedOps: validate.TextOps},
     {Name: "total", Type: validate.TypeDecimal, AllowedOps: validate.NumericOps},
 }
-err = sift.Validate(expr, fields)
+err = query.Validate(expr, fields)
 
 // Or compile and evaluate in one shot
 prog, err := eval.Compile("state=draft AND total>50000", fields)
@@ -178,9 +178,9 @@ Compile against Go structs for type-safe evaluation:
 
 ```go
 type Invoice struct {
-    State     string    `sift:"state"`
-    Total     float64   `sift:"total"`
-    CreatedAt time.Time `sift:"created_at"`
+    State     string    `query:"state"`
+    Total     float64   `query:"total"`
+    CreatedAt time.Time `query:"created_at"`
     Internal  string    // no tag = not queryable
 }
 
@@ -188,7 +188,7 @@ prog, err := eval.CompileFor[Invoice]("state=draft AND total>50000")
 prog.MatchStruct(Invoice{State: "draft", Total: 60000}) // true
 ```
 
-Every Go numeric kind is supported (signed and unsigned, any width, named types). A pointer field is dereferenced, and a nil pointer is a missing field. A `sift` tag on an unexported field is ignored, since reflection cannot read it.
+Every Go numeric kind is supported (signed and unsigned, any width, named types). A pointer field is dereferenced, and a nil pointer is a missing field. A `query` tag on an unexported field is ignored, since reflection cannot read it.
 
 ```go
 
@@ -327,7 +327,7 @@ That bounds *nesting*, not the tree. A chain is not nesting: `a IN (1,2,…)`, a
 
 A **tree posted to a bridge** is bounded separately, and not by either of those. The WASM and C entry points refuse JSON nesting more than **1,500 levels** deep (`nestingTooDeep`), whatever `maxLength` is set to. The figure is measured rather than chosen — 3,000 survives and 4,000 crashes — and it is fixed, because the stack it protects does not grow with the length limit. Under WASM the stack that runs out is JavaScript's, which is not a Go panic and so cannot be recovered: the module dies for the life of the page.
 
-The parser and the bridge therefore disagree at the margin. A host that raises `maxLength` well past the default can write a chain longer than 1,500 links, which parses but is refused on the way back out: `a IN (…)` with 1,600 values at a `maxLength` of 4,000 builds a tree 1,601 deep. Refusing is the safe side, and at the default limit nothing can reach it; [#35](https://github.com/signadot/sift/issues/35) tracks making the two agree.
+The parser and the bridge therefore disagree at the margin. A host that raises `maxLength` well past the default can write a chain longer than 1,500 links, which parses but is refused on the way back out: `a IN (…)` with 1,600 values at a `maxLength` of 4,000 builds a tree 1,601 deep. Refusing is the safe side, and at the default limit nothing can reach it.
 
 A consumer that only parses and validates, then translates the tree itself (to SQL, to an API filter), should also name the functions it can translate. The validator otherwise accepts any function name, because which functions exist is the evaluator's business:
 
@@ -477,7 +477,7 @@ Semantics on edge cases:
 Element shapes inside `@(...)`, `@any`, `@all`, `@none`:
 
 - `map[string]any` — inner fields resolve by key: `orders@(status=shipped)` reads `"status"` on each map.
-- Struct with `sift:"..."` tags — inner fields resolve by tag, same contract as `StructAccessor`.
+- Struct with `query:"..."` tags — inner fields resolve by tag, same contract as `StructAccessor`.
 - Any other type (primitives, untyped slices) — inner field lookups return `(nil, false)` and do not match.
 
 Validation of list fields only requires the field to be declared. `OpPresence` is not required for a field used as a selector base.
@@ -494,7 +494,7 @@ Codegen via `Visitor[T]` is the consumer's responsibility — the library does n
 
 ## Completion
 
-`sift.Complete` tells a search box what to suggest at the cursor of a query that is still being typed. It answers from the schema, so it needs no network and never suggests what validation would refuse:
+`query.Complete` tells a search box what to suggest at the cursor of a query that is still being typed. It answers from the schema, so it needs no network and never suggests what validation would refuse:
 
 ```go
 fields := []validate.FieldConfig{
@@ -503,7 +503,7 @@ fields := []validate.FieldConfig{
     {Name: "cluster", Type: validate.TypeText, AllowedOps: validate.TextOps},
 }
 
-c := sift.Complete("status=", 7, fields, sift.WithStrict())
+c := query.Complete("status=", 7, fields, query.WithStrict())
 // c.Slot  = value, c.Field = "status"
 // c.Items = ready, "not ready", failed   (a value with a space comes quoted)
 ```
@@ -511,7 +511,7 @@ c := sift.Complete("status=", 7, fields, sift.WithStrict())
 Values that live in your own data go through `Offer`, which writes each candidate the way the grammar needs it:
 
 ```go
-c = sift.Complete("cluster=", 8, fields, sift.WithStrict())
+c = query.Complete("cluster=", 8, fields, query.WithStrict())
 if c.Slot == parser.SlotValue && c.Field == "cluster" {
     c.Items = c.Offer("prod", "staging us", "812") // prod, "staging us", "812"
 }
@@ -592,7 +592,7 @@ Pin a tag (`go get github.com/heyllave/query@v0.5.0`). Before `v1.0.0` the Go AP
 - **Query sandboxing** — `WithAllowedFields`, `WithAllowedOps`, `WithMaxDepth` let you expose different query capabilities to different user roles.
 - **Built-in + custom functions** — string (`lower`, `contains`), date-component (`year`, `hour`, `weekday`), numeric math (`abs`, `round`, `min`/`max`), and list aggregation (`count`, `sum`, `avg`) families out of the box; register your own with `WithFunctions`.
 - **Rich value types** — native support for dates (`2026-01-01`), durations (`1d`, `4h`), wildcards (`John*`), and ranges (`field:start..end`).
-- **Struct binding** — `sift:"field_name"` tags on Go structs auto-generate field configs.
+- **Struct binding** — `query:"field_name"` tags on Go structs auto-generate field configs.
 - **Round-trip fidelity** — `ast.String(ast.Parse(q)) == q` for all normalized queries.
 - **TypeScript package** — full type definitions, visitor pattern, and WASM loader for browser/Node.js.
 - **Any other language** — a C shared library (`clients/ffi`) exposes the same engine with the same JSON contract to anything that can call C.
@@ -682,21 +682,21 @@ Not language features, but worth knowing before deploying at scale:
 
 **Choose expr-lang** when you need a general-purpose expression engine for business rules, computed fields, or template evaluation where the full power of arithmetic, arrays, and ternary operators matters.
 
-## CLI — `sift explain`, `filter`, `eval`, `map`
+## CLI — `query explain`, `filter`, `eval`, `map`
 
-`sift filter`, `sift eval` and `sift map` run a query over JSON records from a pipe, the way `jq` does. Records are one object per line or one array; the fields a query names are typed from the records unless `--schema` gives a field list.
+`query filter`, `query eval` and `query map` run a query over JSON records from a pipe, the way `jq` does. Records are one object per line or one array; the fields a query names are typed from the records unless `--schema` gives a field list.
 
 ```bash
-sift filter 'state=draft AND total>50000' < events.jsonl             # matching records, unchanged
-sift eval -r 'upper([name])' < events.jsonl                           # one value per record
-sift map 'id, total=[total]*1.1, team=[labels.team]' < events.jsonl  # one reshaped object per record
-yq -o json '.events[]' data.yaml | sift filter 'created_at>=now()-7d' | jq '{id}'
+query filter 'state=draft AND total>50000' < events.jsonl             # matching records, unchanged
+query eval -r 'upper([name])' < events.jsonl                           # one value per record
+query map 'id, total=[total]*1.1, team=[labels.team]' < events.jsonl  # one reshaped object per record
+yq -o json '.events[]' data.yaml | query filter 'created_at>=now()-7d' | jq '{id}'
 ```
 
-The `sift explain` command parses a query expression and visualizes the AST for debugging:
+The `query explain` command parses a query expression and visualizes the AST for debugging:
 
 ```bash
-go run ./cmd/sift explain "status=active AND priority>3"
+go run ./cmd/query explain "status=active AND priority>3"
 ```
 
 ```
@@ -712,7 +712,7 @@ AndExpr
 Nested groups and NOT:
 
 ```bash
-go run ./cmd/sift explain "(state=draft OR state=issued) AND NOT cancelled"
+go run ./cmd/query explain "(state=draft OR state=issued) AND NOT cancelled"
 ```
 
 ```
@@ -733,7 +733,7 @@ AndExpr
 JSON output for programmatic use:
 
 ```bash
-go run ./cmd/sift explain --json "status=active"
+go run ./cmd/query explain --json "status=active"
 ```
 
 ```json

@@ -1,7 +1,7 @@
 {
-  "name": "@trazo/query",
+  "name": "@heyllave/query",
   "version": "0.5.0",
-  "description": "The sift query language for the browser/Node — parse, validate, match, and evaluate (WASM)",
+  "description": "The Heyllave query language for the browser/Node — parse, validate, match, and evaluate (WASM)",
   "type": "module",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
@@ -15,18 +15,19 @@
   },
   "files": [
     "dist/",
-    "query.wasm"
+    "query.wasm",
+    "NOTICE"
   ],
   "scripts": {
     "build:wasm": "make -C ../../wasm build",
     "build:ts": "tsc && cp src/wasm_exec.js dist/wasm_exec.js",
     "build": "pnpm run build:wasm && pnpm run build:ts",
+    "prepack": "cp ../../LICENSE ../../NOTICE .",
     "example": "tsx examples/basic.ts",
     "test": "pnpm run build && node --test test/wasm.test.ts test/conformance.test.ts test/load.test.ts",
     "typecheck": "tsc --noEmit -p tsconfig.check.json"
   },
   "keywords": [
-    "sift",
     "query",
     "parser",
     "wasm",

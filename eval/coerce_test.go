@@ -377,9 +377,9 @@ func TestBuiltins_NilAndBounds(t *testing.T) {
 
 func TestStructAccessor_Shapes(t *testing.T) {
 	type rec struct {
-		Name *string `sift:"name"`
-		Any  any     `sift:"any"`
-		Skip string  `sift:"-"`
+		Name *string `query:"name"`
+		Any  any     `query:"any"`
+		Skip string  `query:"-"`
 		None string
 	}
 	if _, ok := StructAccessor((*rec)(nil))("name"); ok {

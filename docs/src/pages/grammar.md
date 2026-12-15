@@ -184,7 +184,7 @@ A date written short that cannot exist, such as `2026-2-30`, is refused.
 Once validated, the value is that date: it prints as `2026-11-05`.
 
 With no schema there is no field to ask, so the run is the subtraction the
-grammar reads: `sift.Eval("2026-11")` is 2015.
+grammar reads: `query.Eval("2026-11")` is 2015.
 
 Arithmetic over literals is checked against the field as well. Its result
 must be of the field's kind (`ttl>10-3` compares a duration with 7), its
@@ -241,14 +241,14 @@ programs can turn the lenient forms off:
 
 ```go
 // One at a time, or both.
-expr, err := sift.Parse(q, sift.WithExplicitAnd())
-expr, err := sift.Parse(q, sift.WithStrictValues())
-expr, err := sift.Parse(q, sift.WithStrict())
+expr, err := query.Parse(q, query.WithExplicitAnd())
+expr, err := query.Parse(q, query.WithStrictValues())
+expr, err := query.Parse(q, query.WithStrict())
 
 // The same switches on the parser and the evaluator.
 expr, err := parser.ParseWith(q, parser.Config{MaxLength: 512, ExplicitAnd: true, StrictValues: true})
 prog, err := eval.Compile(q, fields, eval.WithStrict())
-ok, err := sift.MatchWith(q, fields, record, sift.WithStrict())
+ok, err := query.MatchWith(q, fields, record, query.WithStrict())
 ```
 
 A strict option only refuses queries. It never changes what an accepted query

@@ -1,15 +1,15 @@
-package sift_test
+package query_test
 
 import (
 	"strings"
 	"testing"
 
-	sift "github.com/heyllave/query"
+	query "github.com/heyllave/query"
 	"github.com/heyllave/query/validate"
 )
 
 func TestCompile_ReturnsAReusableProgram(t *testing.T) {
-	prog, err := sift.Compile("state=draft AND total>500", testFields)
+	prog, err := query.Compile("state=draft AND total>500", testFields)
 	if err != nil {
 		t.Fatalf("Compile: %v", err)
 	}
@@ -22,16 +22,16 @@ func TestCompile_ReturnsAReusableProgram(t *testing.T) {
 }
 
 func TestCompile_HonorsParsingOptions(t *testing.T) {
-	if _, err := sift.Compile("state=draft total>5", testFields, sift.WithExplicitAnd()); err == nil {
+	if _, err := query.Compile("state=draft total>5", testFields, query.WithExplicitAnd()); err == nil {
 		t.Error("WithExplicitAnd must refuse the implicit AND")
 	}
-	if _, err := sift.Compile(strings.Repeat("a", 20)+"=1", testFields, sift.WithMaxLength(5)); err == nil {
+	if _, err := query.Compile(strings.Repeat("a", 20)+"=1", testFields, query.WithMaxLength(5)); err == nil {
 		t.Error("WithMaxLength must bound the query")
 	}
 }
 
 func TestCompileValue_ReturnsAReusableProgram(t *testing.T) {
-	prog, err := sift.CompileValue("[total]*2", testFields)
+	prog, err := query.CompileValue("[total]*2", testFields)
 	if err != nil {
 		t.Fatalf("CompileValue: %v", err)
 	}
@@ -45,7 +45,7 @@ func TestCompileValue_ChecksSignatures(t *testing.T) {
 	fields := []validate.FieldConfig{
 		{Name: "createdAt", Type: validate.TypeDatetime, AllowedOps: validate.DateOps},
 	}
-	if _, err := sift.CompileValue("month(12)", fields); err == nil {
+	if _, err := query.CompileValue("month(12)", fields); err == nil {
 		t.Error("month(12) must be refused: month takes a date")
 	}
 }

@@ -39,7 +39,7 @@ func TestParseOps(t *testing.T) {
 }
 
 type customTagged struct {
-	State string `sift:"state,=|!="`
+	State string `query:"state,=|!="`
 }
 
 func TestFieldsFromStruct(t *testing.T) {
@@ -64,24 +64,24 @@ func TestFieldsFromStruct(t *testing.T) {
 }
 
 type allTypes struct {
-	S   string        `sift:"s"`
-	I   int           `sift:"i"`
-	I8  int8          `sift:"i8"`
-	I16 int16         `sift:"i16"`
-	I32 int32         `sift:"i32"`
-	I64 int64         `sift:"i64"`
-	U   uint          `sift:"u"`
-	U8  uint8         `sift:"u8"`
-	U16 uint16        `sift:"u16"`
-	U32 uint32        `sift:"u32"`
-	U64 uint64        `sift:"u64"`
-	F32 float32       `sift:"f32"`
-	F64 float64       `sift:"f64"`
-	B   bool          `sift:"b"`
-	T   time.Time     `sift:"t"`
-	D   time.Duration `sift:"d"`
-	Ptr *string       `sift:"ptr"`
-	Any []string      `sift:"any"`
+	S   string        `query:"s"`
+	I   int           `query:"i"`
+	I8  int8          `query:"i8"`
+	I16 int16         `query:"i16"`
+	I32 int32         `query:"i32"`
+	I64 int64         `query:"i64"`
+	U   uint          `query:"u"`
+	U8  uint8         `query:"u8"`
+	U16 uint16        `query:"u16"`
+	U32 uint32        `query:"u32"`
+	U64 uint64        `query:"u64"`
+	F32 float32       `query:"f32"`
+	F64 float64       `query:"f64"`
+	B   bool          `query:"b"`
+	T   time.Time     `query:"t"`
+	D   time.Duration `query:"d"`
+	Ptr *string       `query:"ptr"`
+	Any []string      `query:"any"`
 }
 
 func TestFieldsFromStruct_AllTypes(t *testing.T) {

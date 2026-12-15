@@ -70,7 +70,7 @@ A hint only names fields and functions the caller is allowed to use. A field hid
 **Go.** `parser.Error` and `validate.Error` each have a `Hint` field. `Error()` puts the hint after the message in parentheses.
 
 ```go
-_, err := sift.ParseAndValidate("totl>5", fields)
+_, err := query.ParseAndValidate("totl>5", fields)
 
 var invalid validate.ErrorList
 if errors.As(err, &invalid) {
@@ -97,7 +97,7 @@ for _, e := range parser.Errors(err) {
 }
 ```
 
-**Command line.** `sift explain` prints the hint under the marker. See [Command line](../cli/).
+**Command line.** `query explain` prints the hint under the marker. See [Command line](../cli/).
 
 **Playground.** The [playground](../playground/) shows the hint under each error.
 

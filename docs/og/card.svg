@@ -26,7 +26,7 @@
   </g>
 
   <!-- wordmark + thesis -->
-  <text x="420" y="235" font-family="'JetBrains Mono', monospace" font-size="96" font-weight="700" fill="#eceef3" letter-spacing="-3">sift</text>
+  <text x="420" y="235" font-family="'JetBrains Mono', monospace" font-size="96" font-weight="700" fill="#eceef3" letter-spacing="-3">query</text>
   <text x="420" y="308" font-family="Helvetica, Arial, sans-serif" font-size="34" fill="#c9ccd6">One filter language for the search bar,</text>
   <text x="420" y="354" font-family="Helvetica, Arial, sans-serif" font-size="34" fill="#c9ccd6">the API and the <tspan fill="#ffa057" font-family="'JetBrains Mono', monospace" font-size="31">WHERE</tspan> clause.</text>
 

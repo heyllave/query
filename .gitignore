@@ -22,6 +22,8 @@ Thumbs.db
 
 # Node
 node_modules/
+clients/npm/LICENSE
+clients/npm/NOTICE
 clients/npm/dist/
 clients/npm/src/wasm_exec.js
 

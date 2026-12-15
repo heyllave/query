@@ -13,7 +13,7 @@ import (
 //   - items@last        → same (distinct AST node for codegen, matcher is identical)
 //   - items@(inner)     → at least one element of the slice satisfies inner
 //
-// Elements may be map[string]any or structs with `sift:"..."` tags.
+// Elements may be map[string]any or structs with `query:"..."` tags.
 func compileSelector(e *ast.SelectorExpr, funcs FuncRegistry, days *dayFields) matcher {
 	field, ok := selectorBaseField(e.Base)
 	if !ok {
@@ -129,7 +129,7 @@ func toSlice(v any) ([]any, bool) {
 // elementAccessor returns a field accessor for a single slice element.
 //
 // map[string]any: direct key lookup.
-// Struct: resolves fields via `sift:"..."` tags (same contract as StructAccessor).
+// Struct: resolves fields via `query:"..."` tags (same contract as StructAccessor).
 // Other: accessor always returns (nil, false).
 func elementAccessor(elem any) func(string) (any, bool) {
 	if m, ok := elem.(map[string]any); ok {

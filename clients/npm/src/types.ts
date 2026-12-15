@@ -307,7 +307,7 @@ export interface EvalResult {
 }
 
 /** A record of field values to evaluate a query against. */
-export type SiftRecord = { [field: string]: unknown };
+export type QueryRecord = { [field: string]: unknown };
 
 // -------------------------------------------------------------------------
 // Visitor pattern (mirrors Go's ast.Visitor[T])
@@ -414,7 +414,7 @@ export interface ParseOptions {
    * It does not bound how deeply a tree nests. A tree posted back to
    * `validate` or `stringify` is held to a fixed 1,500 levels whatever this
    * says, so raising it well past the default can produce a query that
-   * parses and is then refused on the way back; see signadot/sift#35.
+   * parses and is then refused on the way back.
    */
   maxLength?: number;
   /**
@@ -512,7 +512,7 @@ export interface Completion {
   sign?: string;
 }
 
-/** Options for {@link SiftAPI.complete}: the grammar the query will be parsed under. */
+/** Options for {@link QueryAPI.complete}: the grammar the query will be parsed under. */
 export type CompleteOptions = ParseOptions;
 
 /** Result from complete. A query that is merely unfinished is never an error. */

@@ -354,12 +354,12 @@ func TestRegress_AbsOfMinInt(t *testing.T) {
 }
 
 type regressRec struct {
-	U    uint     `sift:"u"`
-	I16  int16    `sift:"i16"`
-	PS   *string  `sift:"ps"`
-	PF   *float64 `sift:"pf"`
-	priv string   `sift:"priv"` //nolint:unused // the tag must be ignored, not read
-	Name string   `sift:"name"`
+	U    uint     `query:"u"`
+	I16  int16    `query:"i16"`
+	PS   *string  `query:"ps"`
+	PF   *float64 `query:"pf"`
+	priv string   `query:"priv"` //nolint:unused // the tag must be ignored, not read
+	Name string   `query:"name"`
 }
 
 func TestRegress_StructFields(t *testing.T) {

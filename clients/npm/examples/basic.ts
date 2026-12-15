@@ -7,11 +7,11 @@
  *   npx tsx examples/basic.ts
  */
 
-import { loadSift, visit, walk, fields, fieldToString } from "../src/index.js";
+import { loadQuery, visit, walk, fields, fieldToString } from "../src/index.js";
 import type { Visitor, Value, QualifierExpr, PresenceExpr, CallExpr, BinaryExpr, UnaryExpr, GroupExpr, SelectorExpr } from "../src/index.js";
 
 async function main() {
-  const q = await loadSift(new URL("../query.wasm", import.meta.url));
+  const q = await loadQuery(new URL("../query.wasm", import.meta.url));
 
   // -----------------------------------------------------------------------
   // 1. Parse a query

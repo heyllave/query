@@ -1,4 +1,4 @@
-package sift_test
+package query_test
 
 import (
 	"os"

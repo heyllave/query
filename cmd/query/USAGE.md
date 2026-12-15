@@ -6,13 +6,13 @@ and `filter`, `eval` and `map` run one over JSON records from a pipe.
 ## Install
 
 ```bash
-go install github.com/heyllave/query/cmd/sift@latest
+go install github.com/heyllave/query/cmd/query@latest
 ```
 
 Or run directly:
 
 ```bash
-go run ./cmd/sift explain "<expression>"
+go run ./cmd/query explain "<expression>"
 ```
 
 ## Commands
@@ -22,7 +22,7 @@ go run ./cmd/sift explain "<expression>"
 Parse a query expression and display its AST.
 
 ```bash
-sift explain "<expression>" [flags]
+query explain "<expression>" [flags]
 ```
 
 #### Flags
@@ -39,7 +39,7 @@ sift explain "<expression>" [flags]
 ### Tree view (default)
 
 ```bash
-$ sift explain "status=active AND priority>3"
+$ query explain "status=active AND priority>3"
 AndExpr
 ├── QualifierExpr (=)
 │   ├── Field: status
@@ -52,7 +52,7 @@ AndExpr
 ### Nested groups and NOT
 
 ```bash
-$ sift explain "(state=draft OR state=issued) AND NOT cancelled"
+$ query explain "(state=draft OR state=issued) AND NOT cancelled"
 AndExpr
 ├── GroupExpr
 │   └── OrExpr
@@ -70,7 +70,7 @@ AndExpr
 ### Selectors
 
 ```bash
-$ sift explain "items@first"
+$ query explain "items@first"
 SelectorExpr (@first)
 └── PresenceExpr
     └── Field: items
@@ -79,7 +79,7 @@ SelectorExpr (@first)
 ### Range expressions
 
 ```bash
-$ sift explain "price:10..50"
+$ query explain "price:10..50"
 QualifierExpr (..)
 ├── Field: price
 ├── Value: 10 (integer)
@@ -89,7 +89,7 @@ QualifierExpr (..)
 ### JSON output
 
 ```bash
-$ sift explain --json "status=active AND priority>3"
+$ query explain --json "status=active AND priority>3"
 {
   "type": "BinaryExpr",
   "op": "AND",
@@ -115,7 +115,7 @@ $ sift explain --json "status=active AND priority>3"
 ### Token stream
 
 ```bash
-$ sift explain --tokens "status=active"
+$ query explain --tokens "status=active"
 IDENT      status
 =          =
 STRING     active
@@ -125,7 +125,7 @@ EOF
 ### With positions
 
 ```bash
-$ sift explain --positions "status=active"
+$ query explain --positions "status=active"
 QualifierExpr (=) [0:6]
 ├── Field: status [0:6]
 └── Value: active (string) [0:6]
@@ -155,10 +155,10 @@ Create a schema file (`schema.json`):
 
 ```bash
 # Valid query — prints tree
-$ sift explain --schema schema.json "status=active"
+$ query explain --schema schema.json "status=active"
 
 # Invalid field — prints validation error
-$ sift explain --schema schema.json "unknown=value"
+$ query explain --schema schema.json "unknown=value"
 ```
 
 ### Error output
@@ -166,12 +166,12 @@ $ sift explain --schema schema.json "unknown=value"
 Parse errors include source-position pointers:
 
 ```bash
-$ sift explain "status="
+$ query explain "status="
 error: expected value, got end of query
   status=
          ^
 
-$ sift explain "AND foo"
+$ query explain "AND foo"
 error: expected field name, got AND("AND")
   AND foo
   ^
@@ -183,16 +183,16 @@ Read JSON records from stdin, one object per line or one array of objects,
 and write one result per record in the same shape.
 
 ```bash
-$ sift filter 'state=draft AND total>50000' < events.jsonl
+$ query filter 'state=draft AND total>50000' < events.jsonl
 {"id":1,"state":"draft","total":60000}
 
-$ sift eval '[total]*1.1' < events.jsonl
+$ query eval '[total]*1.1' < events.jsonl
 66000
 
-$ sift eval -r '[name]' < events.jsonl
+$ query eval -r '[name]' < events.jsonl
 Joan
 
-$ sift map 'id, total=[total]*1.1, team=[labels.team]' < events.jsonl
+$ query map 'id, total=[total]*1.1, team=[labels.team]' < events.jsonl
 {"id":1,"total":66000,"team":"payments"}
 ```
 

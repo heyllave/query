@@ -23,12 +23,12 @@ The build needs Go 1.25 or newer. It produces `query.wasm` and `dist/`.
 ## Load
 
 ```ts
-import { loadSift } from "@trazo/query";
+import { loadQuery } from "@heyllave/query";
 
-const q = await loadSift(new URL("@trazo/query/query.wasm", import.meta.url));
+const q = await loadQuery(new URL("@heyllave/query/query.wasm", import.meta.url));
 ```
 
-`loadSift` accepts a URL or path, a `Response` (or a promise of one, such as `fetch(...)`), or the bytes themselves. Load once and reuse the result.
+`loadQuery` accepts a URL or path, a `Response` (or a promise of one, such as `fetch(...)`), or the bytes themselves. Load once and reuse the result.
 
 ## Describe your fields
 
@@ -132,7 +132,7 @@ The codes never change once shipped. The English `message` may be reworded, so u
 ## Walk the tree
 
 ```ts
-import { visit, walk, fields as fieldsOf, type Visitor } from "@trazo/query";
+import { visit, walk, fields as fieldsOf, type Visitor } from "@heyllave/query";
 
 fieldsOf(parsed.result!); // every field the query reads
 

@@ -1,4 +1,4 @@
-package sift_test
+package query_test
 
 import (
 	"errors"
@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	sift "github.com/heyllave/query"
+	query "github.com/heyllave/query"
 	"github.com/heyllave/query/eval"
 	"github.com/heyllave/query/validate"
 )
@@ -18,8 +18,8 @@ var issueFields = []validate.FieldConfig{
 }
 
 func TestIssues_ParseErrors(t *testing.T) {
-	_, err := sift.Parse("state=")
-	issues := sift.Issues(err)
+	_, err := query.Parse("state=")
+	issues := query.Issues(err)
 	if len(issues) == 0 {
 		t.Fatalf("Issues(%v) is empty", err)
 	}
@@ -37,8 +37,8 @@ func TestIssues_ParseErrors(t *testing.T) {
 
 func TestIssues_ValidateErrors(t *testing.T) {
 	// Two failures, so the flattening keeps them all and in order.
-	_, err := sift.ParseAndValidate("nope=1 AND stat=x", issueFields)
-	issues := sift.Issues(err)
+	_, err := query.ParseAndValidate("nope=1 AND stat=x", issueFields)
+	issues := query.Issues(err)
 	if len(issues) != 2 {
 		t.Fatalf("Issues(%v) has %d entries, want 2", err, len(issues))
 	}
@@ -55,7 +55,7 @@ func TestIssues_ValidateErrors(t *testing.T) {
 
 func TestIssues_SignatureErrorsCarryTheirHint(t *testing.T) {
 	_, err := eval.Compile("createdAt=month(12)", issueFields)
-	issues := sift.Issues(err)
+	issues := query.Issues(err)
 	if len(issues) == 0 {
 		t.Fatalf("Issues(%v) is empty", err)
 	}
@@ -74,7 +74,7 @@ func TestIssues_EvalCallErrors(t *testing.T) {
 	// One unknown function and one arity failure, joined by the compiler and
 	// wrapped by its "validate:" prefix.
 	_, err := eval.Compile(`uper(state)=x AND lower()=y`, issueFields)
-	issues := sift.Issues(err)
+	issues := query.Issues(err)
 	if len(issues) != 2 {
 		t.Fatalf("Issues(%v) has %d entries, want 2", err, len(issues))
 	}
@@ -99,10 +99,10 @@ func TestIssues_EvalCallErrors(t *testing.T) {
 }
 
 func TestIssues_WrappedAndJoined(t *testing.T) {
-	_, perr := sift.Parse("state=(")
-	_, verr := sift.ParseAndValidate("nope=1", issueFields)
+	_, perr := query.Parse("state=(")
+	_, verr := query.ParseAndValidate("nope=1", issueFields)
 	err := fmt.Errorf("outer: %w", errors.Join(perr, verr))
-	issues := sift.Issues(err)
+	issues := query.Issues(err)
 	if len(issues) != 2 {
 		t.Fatalf("Issues = %+v, want the parse and the validate failure", issues)
 	}
@@ -112,10 +112,10 @@ func TestIssues_WrappedAndJoined(t *testing.T) {
 }
 
 func TestIssues_ForeignErrors(t *testing.T) {
-	if got := sift.Issues(nil); got != nil {
+	if got := query.Issues(nil); got != nil {
 		t.Errorf("Issues(nil) = %v, want nil", got)
 	}
-	if got := sift.Issues(errors.New("disk on fire")); len(got) != 0 {
+	if got := query.Issues(errors.New("disk on fire")); len(got) != 0 {
 		t.Errorf("Issues(foreign) = %v, want none", got)
 	}
 }
