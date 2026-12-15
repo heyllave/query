@@ -34,7 +34,7 @@
   ],
   "license": "Apache-2.0",
   "devDependencies": {
-    "@types/node": "^24.19.4",
+    "@types/node": "^24.19.5",
     "typescript": "^5.0.0",
     "tsx": "^4.23.15"
   },
