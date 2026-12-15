@@ -13,7 +13,7 @@ import (
 
 	_ "modernc.org/sqlite"
 
-	sift "github.com/heyllave/query"
+	query "github.com/heyllave/query"
 	"github.com/heyllave/query/eval"
 )
 
@@ -169,7 +169,7 @@ func TestDifferential(t *testing.T) {
 
 	for _, c := range cases {
 		t.Run(c.ID, func(t *testing.T) {
-			expr, err := sift.ParseAndValidate(c.Query, Schema)
+			expr, err := query.ParseAndValidate(c.Query, Schema)
 			if c.ExpectError {
 				if err == nil {
 					_, err = eval.Compile(c.Query, Schema)
@@ -231,7 +231,7 @@ func TestDifferential(t *testing.T) {
 // mistranslates.
 func TestDialect_RejectsUnsupported(t *testing.T) {
 	for _, q := range []string{"tags@(x=1)", "contains(customer, \"a\")", "created_at>=now()-7d", "nope=1"} {
-		expr, err := sift.Parse(q)
+		expr, err := query.Parse(q)
 		if err != nil {
 			t.Fatalf("Parse(%q): %v", q, err)
 		}

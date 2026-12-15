@@ -1,4 +1,4 @@
-// The published entry point: `loadSift` from the built package, fed each kind
+// The published entry point: `loadQuery` from the built package, fed each kind
 // of source a consumer has — a path, the bytes, a fetch Response — with no
 // wasm_exec.js loaded beforehand. Run `pnpm build` first.
 //
@@ -22,7 +22,7 @@ const wasmPath = join(here, "..", "query.wasm");
 type Published = typeof import("../src/index.ts");
 
 const distURL = pathToFileURL(join(here, "..", "dist", "index.js")).href;
-const { loadSift } = (await import(distURL)) as Published;
+const { loadQuery } = (await import(distURL)) as Published;
 
 const sources = {
   path: () => wasmPath,
@@ -34,8 +34,8 @@ const sources = {
 };
 
 for (const [name, source] of Object.entries(sources)) {
-  test(`loadSift reads the engine from a ${name}`, async () => {
-    const q = await loadSift(source());
+  test(`loadQuery reads the engine from a ${name}`, async () => {
+    const q = await loadQuery(source());
     const qualifier = q.parse("state=draft").result;
     assert.ok(qualifier, "state=draft should parse");
     assert.equal(qualifier.type, "qualifier");
@@ -45,8 +45,8 @@ for (const [name, source] of Object.entries(sources)) {
   });
 }
 
-test("loadSift refuses a failed download", async () => {
-  await assert.rejects(loadSift(new Response("missing", { status: 404 })), /HTTP 404/);
+test("loadQuery refuses a failed download", async () => {
+  await assert.rejects(loadQuery(new Response("missing", { status: 404 })), /HTTP 404/);
 });
 
 /**
@@ -71,7 +71,7 @@ function refused(error: string | undefined, what: string): string {
 // from somewhere the schema does not know about.
 test("complete, offer and applyCompletion write a query from suggestions", async () => {
   const { applyCompletion } = (await import(distURL)) as Published;
-  const q = await loadSift(wasmPath);
+  const q = await loadQuery(wasmPath);
   const fields = [
     { Name: "cluster", Type: "text" },
     { Name: "labels", Type: "text", Nested: true },

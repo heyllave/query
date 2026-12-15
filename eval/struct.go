@@ -11,10 +11,10 @@ import (
 )
 
 // FieldsFromStruct extracts [validate.FieldConfig] from a struct type using
-// `sift` tags. This enables compile-time type safety — field names and types
+// `query` tags. This enables compile-time type safety — field names and types
 // are inferred from the Go struct rather than declared manually.
 //
-// Tag format: `sift:"field_name,ops"` where ops is optional.
+// Tag format: `query:"field_name,ops"` where ops is optional.
 //
 // Supported Go types → FieldValueType mapping:
 //
@@ -28,10 +28,10 @@ import (
 // Example:
 //
 //	type Invoice struct {
-//	    State     string    `sift:"state"`
-//	    Total     float64   `sift:"total"`
-//	    CreatedAt time.Time `sift:"created_at"`
-//	    Active    bool      `sift:"active"`
+//	    State     string    `query:"state"`
+//	    Total     float64   `query:"total"`
+//	    CreatedAt time.Time `query:"created_at"`
+//	    Active    bool      `query:"active"`
 //	}
 //
 //	fields := eval.FieldsFromStruct(Invoice{})
@@ -46,7 +46,7 @@ func FieldsFromStruct(v any) []validate.FieldConfig {
 
 	var configs []validate.FieldConfig
 	walkTaggedFields(t, func(name string, _ []int, field reflect.StructField) {
-		_, opts := parseTag(field.Tag.Get("sift"))
+		_, opts := parseTag(field.Tag.Get("query"))
 		fvt, ops := goTypeToFieldConfig(field.Type)
 		if len(opts) > 0 {
 			ops = parseOps(opts)
@@ -91,7 +91,7 @@ func walkTaggedFields(t reflect.Type, visit func(name string, path []int, f refl
 		for i := range fr.t.NumField() {
 			f := fr.t.Field(i)
 			path := append(append([]int(nil), fr.prefix...), i)
-			if f.Anonymous && f.Tag.Get("sift") == "" {
+			if f.Anonymous && f.Tag.Get("query") == "" {
 				et := f.Type
 				if et.Kind() == reflect.Pointer {
 					et = et.Elem()
@@ -108,7 +108,7 @@ func walkTaggedFields(t reflect.Type, visit func(name string, path []int, f refl
 					continue
 				}
 			}
-			tag := f.Tag.Get("sift")
+			tag := f.Tag.Get("query")
 			if tag == "" || tag == "-" || !f.IsExported() {
 				continue
 			}
@@ -122,13 +122,13 @@ func walkTaggedFields(t reflect.Type, visit func(name string, path []int, f refl
 	}
 }
 
-// tagIndexCache memoizes the sift-tag → field-index map per struct type. The
+// tagIndexCache memoizes the query-tag → field-index map per struct type. The
 // map depends only on the type, so it is computed once and reused across every
 // value of that type — the per-record hot path then does a map lookup and a
 // reflect field read, with no tag parsing.
 var tagIndexCache sync.Map // map[reflect.Type]map[string][]int
 
-// tagIndex returns the sift-tag → field-index-path map for struct type t,
+// tagIndex returns the query-tag → field-index-path map for struct type t,
 // building and caching it on first use. A path has more than one element when
 // the field is promoted through an embedded struct.
 func tagIndex(t reflect.Type) map[string][]int {
@@ -144,7 +144,7 @@ func tagIndex(t reflect.Type) map[string][]int {
 }
 
 // StructAccessor returns a field accessor function for a struct value,
-// resolving field names via `sift` tags. The tag→index map is cached per
+// resolving field names via `query` tags. The tag→index map is cached per
 // struct type, so repeated calls for the same type allocate nothing beyond the
 // returned closure. A pointer field is dereferenced; a nil pointer is a
 // missing field.
@@ -256,8 +256,8 @@ func parseOps(s string) []validate.Op {
 // configs from `query` struct tags.
 //
 //	type Invoice struct {
-//	    State string    `sift:"state"`
-//	    Total float64   `sift:"total"`
+//	    State string    `query:"state"`
+//	    Total float64   `query:"total"`
 //	}
 //
 //	prog, err := eval.CompileFor[Invoice]("state=draft AND total>50000")
@@ -266,7 +266,7 @@ func CompileFor[T any](q string, opts ...Option) (*TypedProgram[T], error) {
 	var zero T
 	fields := FieldsFromStruct(zero)
 	if len(fields) == 0 {
-		return nil, fmt.Errorf("no sift-tagged fields found in %T", zero)
+		return nil, fmt.Errorf("no query-tagged fields found in %T", zero)
 	}
 
 	prog, err := Compile(q, fields, opts...)

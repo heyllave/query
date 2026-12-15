@@ -316,11 +316,11 @@ func TestCompile_FuncCall_NoBuiltins(t *testing.T) {
 // --- Struct binding tests ---
 
 type testInvoice struct {
-	State     string    `sift:"state"`
-	Total     float64   `sift:"total"`
-	Year      int       `sift:"year"`
-	Active    bool      `sift:"active"`
-	CreatedAt time.Time `sift:"created_at"`
+	State     string    `query:"state"`
+	Total     float64   `query:"total"`
+	Year      int       `query:"year"`
+	Active    bool      `query:"active"`
+	CreatedAt time.Time `query:"created_at"`
 	Internal  string    // no query tag — not queryable
 }
 

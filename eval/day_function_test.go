@@ -1016,7 +1016,7 @@ func TestDayFunction_AStructTimeIsAnInstantNotADay(t *testing.T) {
 		Day:   DayWhole,
 	}}
 	type row struct {
-		Due time.Time `sift:"due"`
+		Due time.Time `query:"due"`
 	}
 	p, err := Compile("due = anchorDay()", FieldsFromStruct(row{}), WithFunctions(funcs...))
 	if err != nil {

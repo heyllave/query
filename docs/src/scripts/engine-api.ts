@@ -5,7 +5,7 @@
 // (api.go, complete.go): every call answers with {result} on success or
 // {error, errors?, validationErrors?} on failure.
 //
-// The globals are spelled queryX, not siftX, on purpose: they are the
+// The globals are spelled queryX, on purpose: they are the
 // versioned wire contract the clients and the conformance corpus pin, so
 // renaming them would break every consumer on a published build.
 

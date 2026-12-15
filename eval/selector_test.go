@@ -319,12 +319,12 @@ func TestCompile_Selector_MapElements(t *testing.T) {
 }
 
 // orderItem demonstrates struct-tagged element shapes. The accessor used
-// inside @(...) resolves fields by `sift` tag, matching [StructAccessor].
+// inside @(...) resolves fields by `query` tag, matching [StructAccessor].
 type orderItem struct {
-	Status string  `sift:"status"`
-	Qty    int64   `sift:"qty"`
-	Price  float64 `sift:"price"`
-	SKU    string  `sift:"sku"`
+	Status string  `query:"status"`
+	Qty    int64   `query:"qty"`
+	Price  float64 `query:"price"`
+	SKU    string  `query:"sku"`
 }
 
 // TestCompile_Selector_StructElements verifies @(...) iterates slices of
@@ -573,16 +573,16 @@ func TestSelector_Composition(t *testing.T) {
 // --- Selectors against struct-bound records via MatchStruct ----------------
 
 type lineItem struct {
-	Status string  `sift:"status"`
-	Price  float64 `sift:"price"`
-	Qty    int64   `sift:"qty"`
-	SKU    string  `sift:"sku"`
+	Status string  `query:"status"`
+	Price  float64 `query:"price"`
+	Qty    int64   `query:"qty"`
+	SKU    string  `query:"sku"`
 }
 
 type cart struct {
-	Customer string     `sift:"customer"`
-	Total    float64    `sift:"total"`
-	Orders   []lineItem `sift:"orders"`
+	Customer string     `query:"customer"`
+	Total    float64    `query:"total"`
+	Orders   []lineItem `query:"orders"`
 }
 
 // TestSelector_MatchStruct_StructSlice_NoInner covers the subset of selector
@@ -696,8 +696,8 @@ func TestSelector_StructSlice_Inner(t *testing.T) {
 // --- Selectors against []*Struct (slice of pointers) ----------------------
 
 type orderRef struct {
-	Customer string      `sift:"customer"`
-	Orders   []*lineItem `sift:"orders"`
+	Customer string      `query:"customer"`
+	Orders   []*lineItem `query:"orders"`
 }
 
 // TestSelector_PointerSlice_Inner verifies that selector evaluation handles

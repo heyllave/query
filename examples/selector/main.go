@@ -23,13 +23,13 @@ import (
 )
 
 // Order is a struct-backed element used inside @(...) predicates.
-// Field names inside selector queries resolve via the `sift` tag,
+// Field names inside selector queries resolve via the `query` tag,
 // the same contract as StructAccessor / CompileFor.
 type Order struct {
-	Status string  `sift:"status"`
-	Qty    int64   `sift:"qty"`
-	Price  float64 `sift:"price"`
-	SKU    string  `sift:"sku"`
+	Status string  `query:"status"`
+	Qty    int64   `query:"qty"`
+	Price  float64 `query:"price"`
+	SKU    string  `query:"sku"`
 }
 
 // fields declares both the list-valued containers and the element-scoped

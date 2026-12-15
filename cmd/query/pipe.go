@@ -45,7 +45,7 @@ func pipeFlags(name string, stderr io.Writer, withRaw bool) (*flag.FlagSet, *pip
 	return fs, o
 }
 
-// runFilter is `sift filter "<condition>"`: every record the condition
+// runFilter is `query filter "<condition>"`: every record the condition
 // matches is written back unchanged.
 func runFilter(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	fs, o := pipeFlags("filter", stderr, false)
@@ -54,7 +54,7 @@ func runFilter(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	}
 	if fs.NArg() == 0 {
 		_, _ = fmt.Fprintln(stderr, "error: missing condition")
-		_, _ = fmt.Fprintln(stderr, `usage: sift filter "<condition>" [--schema <path>] [--pretty] < records.jsonl`)
+		_, _ = fmt.Fprintln(stderr, `usage: query filter "<condition>" [--schema <path>] [--pretty] < records.jsonl`)
 		return 1
 	}
 	q := fs.Arg(0)
@@ -76,7 +76,7 @@ func runFilter(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	})
 }
 
-// runEval is `sift eval "<value expression>"`: the expression's value for
+// runEval is `query eval "<value expression>"`: the expression's value for
 // each record is written as JSON, or null when it has none.
 func runEval(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	fs, o := pipeFlags("eval", stderr, true)
@@ -85,7 +85,7 @@ func runEval(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	}
 	if fs.NArg() == 0 {
 		_, _ = fmt.Fprintln(stderr, "error: missing value expression")
-		_, _ = fmt.Fprintln(stderr, `usage: sift eval "<value expression>" [--schema <path>] [--pretty] [--raw] < records.jsonl`)
+		_, _ = fmt.Fprintln(stderr, `usage: query eval "<value expression>" [--schema <path>] [--pretty] [--raw] < records.jsonl`)
 		return 1
 	}
 	q := fs.Arg(0)
@@ -109,7 +109,7 @@ func runEval(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	})
 }
 
-// runMap is `sift map "<name=expr, ...>"`: each record becomes an object
+// runMap is `query map "<name=expr, ...>"`: each record becomes an object
 // with the named keys, each the value of its expression. A bare field path
 // keeps its own name: `id, total=[total]*1.1, team=[labels.team]`.
 func runMap(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
@@ -119,7 +119,7 @@ func runMap(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	}
 	if fs.NArg() == 0 {
 		_, _ = fmt.Fprintln(stderr, "error: missing projection")
-		_, _ = fmt.Fprintln(stderr, `usage: sift map "name=<value expression>, ..." [--schema <path>] [--pretty] < records.jsonl`)
+		_, _ = fmt.Fprintln(stderr, `usage: query map "name=<value expression>, ..." [--schema <path>] [--pretty] < records.jsonl`)
 		return 1
 	}
 	entries, err := parseProjection(strings.Join(fs.Args(), ","))

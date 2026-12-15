@@ -1,4 +1,4 @@
-package sift_test
+package query_test
 
 import (
 	"errors"
@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	sift "github.com/heyllave/query"
+	query "github.com/heyllave/query"
 	"github.com/heyllave/query/ast"
 	"github.com/heyllave/query/output"
 	"github.com/heyllave/query/token"
@@ -177,9 +177,9 @@ func TestReadmeSQLSnippet_FieldNamesNeverReachTheSQL(t *testing.T) {
 				err  error
 			)
 			if tt.validate {
-				expr, err = sift.ParseAndValidate(tt.query, fields)
+				expr, err = query.ParseAndValidate(tt.query, fields)
 			} else {
-				expr, err = sift.Parse(tt.query)
+				expr, err = query.Parse(tt.query)
 			}
 			if err != nil {
 				t.Fatalf("%s should be accepted, got: %v", tt.query, err)

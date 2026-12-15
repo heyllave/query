@@ -75,7 +75,7 @@ Two rules to know:
 ## Parse and validate
 
 ```go
-expr, err := sift.ParseAndValidate("state=draft AND total>50000", fields)
+expr, err := query.ParseAndValidate("state=draft AND total>50000", fields)
 ```
 
 `expr` is an `ast.Expression`. A syntax failure is a `parser.ErrorList`; a validation failure is a `validate.ErrorList`. Every entry has a stable `Code` and a position, so you can show your own wording and underline the right characters, and a `Hint` when the engine can tell what was meant. See [Errors and hints](../errors/).
@@ -94,8 +94,8 @@ For a struct, tag the fields and let the library build the field list:
 
 ```go
 type Invoice struct {
-    State string  `sift:"state"`
-    Total float64 `sift:"total"`
+    State string  `query:"state"`
+    Total float64 `query:"total"`
 }
 
 prog, err := eval.CompileFor[Invoice]("state=draft AND total>50000")
@@ -157,14 +157,14 @@ A panic inside your function becomes an error from that call. It does not crash 
 ## Complete a query being typed
 
 ```go
-c := sift.Complete("status=re", 9, fields, sift.WithStrict())
+c := query.Complete("status=re", 9, fields, query.WithStrict())
 c.Slot    // parser.SlotValue
 c.Field   // "status"
 c.Prefix  // "re"
 c.Items   // the values status lists in FieldConfig.Values that fit "re"
 ```
 
-`sift.Complete` says what the grammar expects at a byte offset of a query that is still being written, and lists what the schema can suggest there. It never fails: a position it cannot place has `parser.SlotNone`. Candidates that live outside the schema go through `c.Offer(names...)`, which writes each one the way the grammar needs it. The [completion guide](../completion/) has the slots and a full example.
+`query.Complete` says what the grammar expects at a byte offset of a query that is still being written, and lists what the schema can suggest there. It never fails: a position it cannot place has `parser.SlotNone`. Candidates that live outside the schema go through `c.Offer(names...)`, which writes each one the way the grammar needs it. The [completion guide](../completion/) has the slots and a full example.
 
 `parser.CursorAt` is the layer underneath, for a tool that wants the position without a schema: the slot, the word under the cursor, the field it belongs to and the list selectors around it.
 
@@ -184,7 +184,7 @@ ast.String(expr)   // the query text; parsing it gives the same tree
 ## Debug a query
 
 ```bash
-go run github.com/heyllave/query/cmd/sift@latest explain "status=active AND priority>3"
+go run github.com/heyllave/query/cmd/query@latest explain "status=active AND priority>3"
 ```
 
 The [command line](../cli/) page covers its flags: tokens, JSON, positions and validation against a field list.

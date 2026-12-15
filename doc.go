@@ -14,14 +14,14 @@
 //   - [eval] — compile a query to a predicate ([eval.Compile]) or a value
 //     ([eval.CompileValue]) and run it against maps or structs
 //
-// The command in cmd/sift explains a query's tokens and tree, and the
+// The command in cmd/query explains a query's tokens and tree, and the
 // wasm and clients directories hold the JavaScript binding and a C shared
 // library for every other language, which run the same engine and the same
 // conformance corpus.
 //
 // # Basic usage
 //
-//	expr, err := sift.Parse("state=draft AND total>50000")
+//	expr, err := query.Parse("state=draft AND total>50000")
 //	if err != nil {
 //	    log.Fatal(err)
 //	}
@@ -30,11 +30,11 @@
 //	    {Name: "state", Type: validate.TypeText, AllowedOps: validate.TextOps},
 //	    {Name: "total", Type: validate.TypeDecimal, AllowedOps: validate.NumericOps},
 //	}
-//	if err := sift.Validate(expr, fields); err != nil {
+//	if err := query.Validate(expr, fields); err != nil {
 //	    log.Fatal(err)
 //	}
 //
-//	ok, err := sift.Match("state=draft AND total>50000", fields,
+//	ok, err := query.Match("state=draft AND total>50000", fields,
 //	    map[string]any{"state": "draft", "total": 60000}) // true
 //
 // # Guarantees
@@ -53,4 +53,4 @@
 // Implement [ast.Visitor] to transform the AST into SQL, JSON, filter functions,
 // React components, or any other target. See the package examples for SQL and
 // JSON visitors.
-package sift
+package query

@@ -110,7 +110,7 @@ Two more members say what kind of value belongs:
 Put the item's `text` in place of `c.replace`:
 
 ```ts
-import { applyCompletion } from "@trazo/query";
+import { applyCompletion } from "@heyllave/query";
 
 const next = applyCompletion(text, c, item);
 input.value = next.query;
@@ -139,7 +139,7 @@ The engine's part is immediate, so show `c.items` at once and add the fetched on
 ## From Go
 
 ```go
-c := sift.Complete(text, cursor, fields, sift.WithStrict())
+c := query.Complete(text, cursor, fields, query.WithStrict())
 
 items := c.Items
 if c.Slot == parser.SlotValue && c.Field == "cluster" {

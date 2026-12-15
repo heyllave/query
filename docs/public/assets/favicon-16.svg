@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
-  <!-- Favicon cut of the sift mark for tiny sizes: the full lattice reads as
+  <!-- Favicon cut of the query mark for tiny sizes: the full lattice reads as
        noise at 16px, so this keeps only the story's core — two faded records
        above, the matched one lit and falling through. -->
   <rect x="0" y="0" width="64" height="64" rx="14" fill="#17181d"/>

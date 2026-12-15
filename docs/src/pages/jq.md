@@ -1,13 +1,13 @@
 ---
 layout: "../layouts/Doc.astro"
-title: sift and jq
+title: query and jq
 nav_order: 2
 parent: Guides
 ---
 
-# sift and jq
+# query and jq
 
-`jq` is a programming language for JSON. `sift` is a filter language for records. On a simple filter they are the same length. They part ways when the data is untidy, when the filter reaches into lists, and when the filter comes from someone else.
+`jq` is a programming language for JSON. `query` is a filter language for records. On a simple filter they are the same length. They part ways when the data is untidy, when the filter reaches into lists, and when the filter comes from someone else.
 
 Every result on this page was run with `jq` 1.8.1 against [five sample records](../assets/jq-events.jsonl).
 
@@ -24,11 +24,11 @@ Every result on this page was run with `jq` 1.8.1 against [five sample records](
 
 They are untidy the way real exports are: a name that is `null`, a name that is missing, a total stored as text, mixed capitals, and timestamps in three time zones.
 
-The commands below are `jq -c '<filter> | .id' events.jsonl` and `sift filter '<filter>' < events.jsonl`, and the tables give the ids that come back.
+The commands below are `jq -c '<filter> | .id' events.jsonl` and `query filter '<filter>' < events.jsonl`, and the tables give the ids that come back.
 
 ## Untidy data
 
-`jq` compares any two values, whatever their types, and stops with an error when a function meets a type it does not take. `sift` types each field once and leaves out a record whose value does not fit.
+`jq` compares any two values, whatever their types, and stops with an error when a function meets a type it does not take. `query` types each field once and leaves out a record whose value does not fit.
 
 | Question | jq | Returns | query | Returns |
 |---|---|---|---|---|
@@ -41,11 +41,11 @@ The commands below are `jq -c '<filter> | .id' events.jsonl` and `sift filter '<
 - **Row 2.** Record 3 has no limit. In `jq` a missing value is `null`, and every number is greater than `null`.
 - **Rows 3 and 4.** `jq` prints the records it reached and exits with an error. The fix is to guard each field: `select((.name // "") | ascii_downcase | startswith("jo"))`.
 
-In `sift` a missing or unreadable value makes a comparison false. [Missing and unreadable values](../syntax/#missing-and-unreadable-values) has the rules, including the two exceptions.
+In `query` a missing or unreadable value makes a comparison false. [Missing and unreadable values](../syntax/#missing-and-unreadable-values) has the rules, including the two exceptions.
 
 ## Capitals
 
-Text in `sift` is compared without regard to case. In `jq` you lower both sides yourself, and `ascii_downcase` only knows ASCII.
+Text in `query` is compared without regard to case. In `jq` you lower both sides yourself, and `ascii_downcase` only knows ASCII.
 
 | Question | jq | Returns | query | Returns |
 |---|---|---|---|---|
@@ -55,11 +55,11 @@ Text in `sift` is compared without regard to case. In `jq` you lower both sides 
 
 In the last row `ascii_downcase` turns `JOSÉ` into `josÉ`, which does not match `josé`.
 
-If case matters to you, this is a point for `jq`: `sift` has no case-sensitive comparison.
+If case matters to you, this is a point for `jq`: `query` has no case-sensitive comparison.
 
 ## Dates and time zones
 
-`jq` compares timestamps as text. That is correct only while every timestamp is written in the same zone. `sift` reads each one as a moment in time, and a date without a time means the whole UTC day.
+`jq` compares timestamps as text. That is correct only while every timestamp is written in the same zone. `query` reads each one as a moment in time, and a date without a time means the whole UTC day.
 
 | Question | jq | Returns | query | Returns |
 |---|---|---|---|---|
@@ -98,24 +98,24 @@ $ jq -c 'select(.state = "draft") | .id' events.jsonl
 5
 ```
 
-A single `=` is assignment in `jq`. The filter sets every state to `"draft"` and then selects everything. In `sift` a single `=` is the comparison, and the doubled one is the error:
+A single `=` is assignment in `jq`. The filter sets every state to `"draft"` and then selects everything. In `query` a single `=` is the comparison, and the doubled one is the error:
 
 ```console
-$ sift filter 'state==draft' < events.jsonl
+$ query filter 'state==draft' < events.jsonl
 error [unexpectedChar]: unexpected "=" where a value belongs
   state==draft
         ^
   hint: equality is a single =: state=draft
 ```
 
-A misspelt field is `null` in `jq`, so the filter returns nothing and exits with success. Given a field list, `sift` refuses it:
+A misspelt field is `null` in `jq`, so the filter returns nothing and exits with success. Given a field list, `query` refuses it:
 
 ```console
 $ jq -c 'select(.sate == "draft") | .id' events.jsonl
 $ echo $?
 0
 
-$ sift filter --schema fields.json 'sate=draft' < events.jsonl
+$ query filter --schema fields.json 'sate=draft' < events.jsonl
 error: validate: position 0: unknown field "sate" (did you mean "state"?)
 ```
 
@@ -132,10 +132,10 @@ $ timeout 2 jq -n '[range(1e9)] | length'; echo $?
 124
 ```
 
-A `sift` filter can only compare the fields of the record in front of it. It has no loops, no assignment and no access to anything outside the record. Its length and its nesting are bounded, and a query that is too long is refused before it is parsed:
+A `query` filter can only compare the fields of the record in front of it. It has no loops, no assignment and no access to anything outside the record. Its length and its nesting are bounded, and a query that is too long is refused before it is parsed:
 
 ```console
-$ sift filter "$(printf 'a=1 AND %.0s' {1..200})b=2" < events.jsonl
+$ query filter "$(printf 'a=1 AND %.0s' {1..200})b=2" < events.jsonl
 error: parse: position 0: query length 1603 exceeds maximum of 256 characters
 ```
 
@@ -143,10 +143,10 @@ The same query, with the same meaning, also runs in Go, in a browser and through
 
 ## Values and reshaping
 
-`sift eval` computes one value for each record, and `sift map` builds one object for each record.
+`query eval` computes one value for each record, and `query map` builds one object for each record.
 
 ```console
-$ sift map 'id, who=upper(coalesce(name, "unknown")), orders=count(orders)' < events.jsonl
+$ query map 'id, who=upper(coalesce(name, "unknown")), orders=count(orders)' < events.jsonl
 {"id":1,"who":"JOANNA SMITH","orders":2}
 {"id":2,"who":"JOSÉ ÁLVAREZ","orders":1}
 {"id":3,"who":"UNKNOWN","orders":0}
@@ -158,7 +158,7 @@ The `jq` form is `{id, who: ((.name // "unknown") | ascii_upcase), orders: (.ord
 
 ## Where jq is the tool to use
 
-`sift` works on one record at a time and has no way to build structure beyond `map`. Use `jq` for everything else:
+`query` works on one record at a time and has no way to build structure beyond `map`. Use `jq` for everything else:
 
 | Task | jq |
 |---|---|
@@ -170,8 +170,8 @@ The `jq` form is `{id, who: ((.name // "unknown") | ascii_upcase), orders: (.ord
 | Case-sensitive text | `select(.state == "Draft")` |
 | A regular expression | `select(.name \| test("^Jo(hn\|anna)"))` |
 
-They compose, so the usual pipe is `sift` for the filter and `jq` for the shape:
+They compose, so the usual pipe is `query` for the filter and `jq` for the shape:
 
 ```bash
-sift filter 'state=draft AND orders@(status=shipped)' < events.jsonl | jq -s 'group_by(.labels.team) | map(length)'
+query filter 'state=draft AND orders@(status=shipped)' < events.jsonl | jq -s 'group_by(.labels.team) | map(length)'
 ```

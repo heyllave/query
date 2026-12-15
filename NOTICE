@@ -1,0 +1,9 @@
+Heyllave Query
+
+This product incorporates code from Signadot sift
+(https://github.com/signadot/sift), upstream revision
+793d0c45a804266c81f18a31f00b287b80ed3001.
+
+Copyright 2026 Signadot and the original contributors.
+The original work is licensed under the Apache License, Version 2.0.
+Heyllave modified the imported engine packaging and naming.

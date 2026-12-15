@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="10 6 44 52" width="44" height="52">
-  <!-- sift mark, bare (no tile): the lattice cells take currentColor,
+  <!-- query mark, bare (no tile): the lattice cells take currentColor,
        the matched record stays amber -->
   <g fill="currentColor">
     <path d="M32 8 L37 13 L32 18 L27 13 Z" opacity=".4"/>

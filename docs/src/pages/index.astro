@@ -23,7 +23,7 @@ const engineMB = (gzipSync(readFileSync(wasmPath)).length / 1048576).toFixed(1);
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>sift — a small filter language for search bars, APIs and SQL</title>
+    <title>query — a small filter language for search bars, APIs and SQL</title>
     <meta
       name="description"
       content="A small, zero-dependency filter language. Parses in the browser, matches records, compiles to parameterized SQL. Go, TypeScript and C, one engine."
@@ -40,10 +40,10 @@ const engineMB = (gzipSync(readFileSync(wasmPath)).length / 1048576).toFixed(1);
     <link rel="preload" href="assets/query.wasm" as="fetch" />
     <link rel="canonical" href="https://heyllave.github.io/query/" />
     <meta property="og:type" content="website" />
-    <meta property="og:site_name" content="sift" />
+    <meta property="og:site_name" content="query" />
     <meta
       property="og:title"
-      content="sift — a small filter language for search bars, APIs and SQL"
+      content="query — a small filter language for search bars, APIs and SQL"
     />
     <meta
       property="og:description"
@@ -56,7 +56,7 @@ const engineMB = (gzipSync(readFileSync(wasmPath)).length / 1048576).toFixed(1);
     <meta name="twitter:card" content="summary_large_image" />
     <meta
       name="twitter:title"
-      content="sift — a small filter language for search bars, APIs and SQL"
+      content="query — a small filter language for search bars, APIs and SQL"
     />
     <meta
       name="twitter:description"
@@ -68,7 +68,7 @@ const engineMB = (gzipSync(readFileSync(wasmPath)).length / 1048576).toFixed(1);
     <div class="wrap">
       <nav>
         <span class="brand">
-          <Logo /> sift <span class="v">{version}</span>
+          <Logo /> query <span class="v">{version}</span>
         </span>
         <span class="links">
           <a href="#play">Playground</a>
@@ -99,7 +99,7 @@ const engineMB = (gzipSync(readFileSync(wasmPath)).length / 1048576).toFixed(1);
             <div class="cmd-out">go: added github.com/heyllave/query {version}.0</div>
           </div>
           <p class="cap">
-            That one line is the entire download: sift uses the Go standard library and nothing
+            That one line is the entire download: query uses the Go standard library and nothing
             else. <a href="typescript/">TypeScript and C clients</a> ship in the repo.
           </p>
         </div>
@@ -111,7 +111,7 @@ const engineMB = (gzipSync(readFileSync(wasmPath)).length / 1048576).toFixed(1);
         <div class="pg-bar">
           <div class="files">
             <button class="file on" data-file="query">
-              query.sift <span class="dot ok" id="dot-query"></span>
+              query.filter <span class="dot ok" id="dot-query"></span>
             </button>
             <button class="file" data-file="fields">
               fields.json <span class="dot ok" id="dot-fields"></span>
@@ -252,7 +252,7 @@ const engineMB = (gzipSync(readFileSync(wasmPath)).length / 1048576).toFixed(1);
           </div>
         </div>
         <div class="status">
-          <span>sift · wasm · {engineMB} MB gz</span>
+          <span>query · wasm · {engineMB} MB gz</span>
           <span id="st-pos">Ln 1, Col 1</span>
           <span id="st-valid">—</span>
           <span id="st-match">—</span>
@@ -302,10 +302,10 @@ prog.<span class="sc-f">Match</span>(record)        <span class="sc-c">// true �
             data-scp="ts"
             is:raw
             hidden
-          ><span class="sc-kw">import</span> { parseAndValidate, match } <span class="sc-kw">from</span> <span class="sc-s">"@trazo/query"</span>;
+          ><span class="sc-kw">import</span> { loadQuery } <span class="sc-kw">from</span> <span class="sc-s">"@heyllave/query"</span>;
 
-<span class="sc-kw">const</span> tree = <span class="sc-f">parseAndValidate</span>(<span class="sc-s">"status=ready AND replicas>=2"</span>, fields);
-<span class="sc-f">match</span>(query, fields, record);  <span class="sc-c">// true — the same WASM engine as this page</span></pre>
+<span class="sc-kw">const</span> engine = <span class="sc-kw">await</span> <span class="sc-f">loadQuery</span>(<span class="sc-s">"/assets/query.wasm"</span>);
+engine.<span class="sc-f">match</span>(<span class="sc-s">"status=ready AND replicas>=2"</span>, fields, record);  <span class="sc-c">// true — the same WASM engine as this page</span></pre>
           <pre
             data-scp="sql"
             is:raw
@@ -319,7 +319,7 @@ prog.<span class="sc-f">Match</span>(record)        <span class="sc-c">// true �
       <section class="feat" id="features">
         <h2>Built to be embedded</h2>
         <p class="s">
-          sift is a library, not a service: five small packages a host embeds to parse, validate,
+          query is a library, not a service: five small packages a host embeds to parse, validate,
           complete and evaluate — and a tree your code can lower to anything.
         </p>
         <div class="grid">
@@ -356,9 +356,9 @@ prog.<span class="sc-f">Match</span>(record)        <span class="sc-c">// true �
 
       <footer>
         <span class="brand brand-sm">
-          <Logo /> sift
+          <Logo /> query
         </span>
-        <span>Apache-2.0 · Signadot</span>
+        <span>Apache-2.0</span>
         <span class="links">
           <a href="language/">Docs</a>
           <a href="https://github.com/heyllave/query">GitHub</a>

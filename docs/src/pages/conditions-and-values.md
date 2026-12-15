@@ -15,7 +15,7 @@ A query is one of two things. A **condition** answers yes or no about a record. 
 | Example | `state=draft AND total>50000` | `[base]*1.1`, `now()-7d`, `upper(name)` |
 | Go: compile | `eval.Compile` | `eval.CompileValue` |
 | Go: run | `prog.Match(record)` | `prog.Eval(record)` |
-| Go: one call | `sift.Match` | `sift.Eval` |
+| Go: one call | `query.Match` | `query.Eval` |
 | TypeScript | `q.match(...)` | `q.eval(...)` |
 | C library | `QueryMatch` | `QueryEval` |
 | Result | `true` or `false` | a number, text, boolean, date, duration or list |

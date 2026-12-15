@@ -2,10 +2,10 @@
 //
 // Usage:
 //
-//	sift explain "<expression>" [flags]
-//	sift filter "<condition>" [flags] < records.jsonl
-//	sift eval "<value expression>" [flags] < records.jsonl
-//	sift map "name=<value expression>, ..." [flags] < records.jsonl
+//	query explain "<expression>" [flags]
+//	query filter "<condition>" [flags] < records.jsonl
+//	query eval "<value expression>" [flags] < records.jsonl
+//	query map "name=<value expression>, ..." [flags] < records.jsonl
 //
 // explain prints how a query is read: its tree (--json for JSON, --positions
 // for spans), its tokens (--tokens), or its errors, optionally validated
@@ -176,7 +176,7 @@ func runExplain(args []string, stdout, stderr *os.File) int {
 
 	if fs.NArg() == 0 {
 		_, _ = fmt.Fprintln(stderr, "error: missing query expression")
-		_, _ = fmt.Fprintln(stderr, "usage: sift explain \"<expression>\" [--json] [--tokens] [--schema <path>] [--positions]")
+		_, _ = fmt.Fprintln(stderr, "usage: query explain \"<expression>\" [--json] [--tokens] [--schema <path>] [--positions]")
 		return 1
 	}
 
@@ -295,7 +295,7 @@ func caret(query string, pos token.Position) string {
 }
 
 func printUsage(w *os.File) {
-	_, _ = fmt.Fprintln(w, "Usage: sift <command> [arguments]")
+	_, _ = fmt.Fprintln(w, "Usage: query <command> [arguments]")
 	_, _ = fmt.Fprintln(w)
 	_, _ = fmt.Fprintln(w, "Commands:")
 	_, _ = fmt.Fprintln(w, "  explain    Parse a query expression and visualize the AST")
@@ -304,5 +304,5 @@ func printUsage(w *os.File) {
 	_, _ = fmt.Fprintln(w, "  map        Reshape each JSON record on stdin into named values")
 	_, _ = fmt.Fprintln(w)
 	_, _ = fmt.Fprintln(w, "Records are one JSON object per line, or one JSON array of objects.")
-	_, _ = fmt.Fprintln(w, "Run 'sift <command> --help' for flag details.")
+	_, _ = fmt.Fprintln(w, "Run 'query <command> --help' for flag details.")
 }

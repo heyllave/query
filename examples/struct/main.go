@@ -17,16 +17,16 @@ import (
 	"github.com/heyllave/query/validate"
 )
 
-// Invoice represents a billing document. Fields tagged with `sift:"name"`
-// become queryable. Untagged or `sift:"-"` fields are invisible to queries.
+// Invoice represents a billing document. Fields tagged with `query:"name"`
+// become queryable. Untagged or `query:"-"` fields are invisible to queries.
 type Invoice struct {
-	ID        string    `sift:"-"`          // excluded from queries
-	State     string    `sift:"state"`      // → TypeText, TextOps
-	Total     float64   `sift:"total"`      // → TypeDecimal, NumericOps
-	Year      int       `sift:"year"`       // → TypeInteger, NumericOps
-	Active    bool      `sift:"active"`     // → TypeBoolean, BoolOps
-	CreatedAt time.Time `sift:"created_at"` // → TypeDatetime, DateOps
-	Notes     string    `sift:"notes"`      // → TypeText, TextOps
+	ID        string    `query:"-"`          // excluded from queries
+	State     string    `query:"state"`      // → TypeText, TextOps
+	Total     float64   `query:"total"`      // → TypeDecimal, NumericOps
+	Year      int       `query:"year"`       // → TypeInteger, NumericOps
+	Active    bool      `query:"active"`     // → TypeBoolean, BoolOps
+	CreatedAt time.Time `query:"created_at"` // → TypeDatetime, DateOps
+	Notes     string    `query:"notes"`      // → TypeText, TextOps
 	internal  string    //nolint:unused       // unexported — not accessible
 }
 

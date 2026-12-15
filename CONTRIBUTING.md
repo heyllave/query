@@ -69,11 +69,11 @@ each other but not with you, re-read the data before changing the engines.
 ## Reporting bugs
 
 The most useful report is a query, the record it ran against, the field config,
-what you got and what you expected. The `sift explain` command prints the
+what you got and what you expected. The `query explain` command prints the
 tokens and tree:
 
 ```bash
-go run ./cmd/sift explain 'state=draft AND total>10-3'
+go run ./cmd/query explain 'state=draft AND total>10-3'
 ```
 
 If a query makes the library panic, that is always a bug. Fuzzing has not found

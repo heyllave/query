@@ -1,4 +1,4 @@
-package sift
+package query
 
 import (
 	"github.com/heyllave/query/ast"

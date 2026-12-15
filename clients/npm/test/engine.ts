@@ -1,8 +1,8 @@
 // The raw WASM bridge, typed for the tests.
 //
 // These tests drive the engine's globals directly rather than going through
-// loadSift, because the globals are the versioned wire contract the Go side
-// promises and the clients pin. That contract is spelled queryX, not siftX,
+// loadQuery, because the globals are the versioned wire contract the Go side
+// promises and the clients pin. That contract is spelled queryX,
 // on purpose: renaming it would break every consumer on a published build.
 //
 // The shapes below are the ones wasm/bridge.go actually returns. A success

@@ -163,20 +163,20 @@ func TestRegress2_PanicInAccessorIsContained(t *testing.T) {
 // --- fields promoted through embedded structs resolve (finding #3) ---
 
 type auditMeta struct {
-	Dept    string `sift:"dept"`
-	Level   int    `sift:"level"`
-	private string `sift:"ignored"` //nolint:unused // an unexported promoted tag must be skipped, not panic
+	Dept    string `query:"dept"`
+	Level   int    `query:"level"`
+	private string `query:"ignored"` //nolint:unused // an unexported promoted tag must be skipped, not panic
 }
 
 type auditRec struct {
 	auditMeta        // embedded by value
 	*auditPtr        // embedded by pointer
-	Name      string `sift:"name"`
-	Dept      string `sift:"dept"` // shadows auditMeta.Dept (shallower wins)
+	Name      string `query:"name"`
+	Dept      string `query:"dept"` // shadows auditMeta.Dept (shallower wins)
 }
 
 type auditPtr struct {
-	Region string `sift:"region"`
+	Region string `query:"region"`
 }
 
 func TestRegress2_EmbeddedStructFields(t *testing.T) {
@@ -283,7 +283,7 @@ func TestRegress2_DayLiteralUsesUTCCalendar(t *testing.T) {
 // node that embeds a pointer to its own type. Binding it must terminate.
 type llNode struct {
 	*llNode
-	V int `sift:"v"`
+	V int `query:"v"`
 }
 
 // TestRegress2_SelfReferentialEmbeddedStructDoesNotHang pins the cycle guard in

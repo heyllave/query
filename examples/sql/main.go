@@ -42,7 +42,7 @@ import (
 	"strings"
 	"time"
 
-	sift "github.com/heyllave/query"
+	query "github.com/heyllave/query"
 	"github.com/heyllave/query/ast"
 	"github.com/heyllave/query/output"
 	"github.com/heyllave/query/token"
@@ -376,7 +376,7 @@ func (v *sqlVisitor) renderFuncCall(fc *ast.FuncCallExpr) string {
 // toSQL validates the query against the schema and renders it. It is the
 // only entry point: nothing reaches the visitor unvalidated.
 func toSQL(input string) (string, []any, error) {
-	expr, err := sift.ParseAndValidate(input, schema)
+	expr, err := query.ParseAndValidate(input, schema)
 	if err != nil {
 		return "", nil, err
 	}

@@ -21,7 +21,7 @@ import (
 	"fmt"
 	"strings"
 
-	sift "github.com/heyllave/query"
+	query "github.com/heyllave/query"
 	"github.com/heyllave/query/ast"
 	"github.com/heyllave/query/token"
 )
@@ -191,7 +191,7 @@ func (v *filterVisitor) VisitFuncCall(e *ast.FuncCallExpr) predicate {
 
 func main() {
 	demo := func(q string, items []map[string]any) {
-		expr, err := sift.Parse(q)
+		expr, err := query.Parse(q)
 		if err != nil {
 			fmt.Printf("parse error %q: %v\n", q, err)
 			return
