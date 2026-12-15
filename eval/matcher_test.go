@@ -35,7 +35,7 @@ func TestEqualValues(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := equalValues(tt.actual, tt.expected); got != tt.want {
+			if got := equalValues(tt.actual, tt.expected, false); got != tt.want {
 				t.Errorf("got %v, want %v", got, tt.want)
 			}
 		})
@@ -45,7 +45,7 @@ func TestEqualValues(t *testing.T) {
 func TestCompareValues_DefaultString(t *testing.T) {
 	actual := "bravo"
 	expected := &ast.Value{Type: 9999, Raw: "alpha"}
-	if !compareValues(actual, expected, token.Gt) {
+	if !compareValues(actual, expected, token.Gt, false) {
 		t.Error("bravo > alpha")
 	}
 }
@@ -79,7 +79,7 @@ func TestCompareOrdered(t *testing.T) {
 }
 
 func TestCompileMatcher_NilExpr(t *testing.T) {
-	m := compileMatcher(nil, nil)
+	m := compileMatcher(nil, nil, nil)
 	if m(func(string) (any, bool) { return nil, false }) {
 		t.Error("expected false for nil expr")
 	}
@@ -144,7 +144,7 @@ func TestFuncCall_ErrorPaths(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			m := compileMatcher(tt.expr, tt.registry)
+			m := compileMatcher(tt.expr, tt.registry, nil)
 			got := m(func(string) (any, bool) { return "v", true })
 			if got {
 				t.Error("expected false")

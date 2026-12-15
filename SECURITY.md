@@ -15,8 +15,11 @@ library does.
   bridges accept a JSON tree for `validate` and `stringify`. A selector name,
   an operator or a value shape the parser would not produce is refused, text
   the tree carries as written is held to the same length limit as a query,
-  and the JSON itself is capped at 1 MiB. A tree that validates prints as
-  the query it was checked as.
+  text the engine reads back is held to what a query within that limit
+  prints as (four times the limit for the calls and computed values of a
+  tree together, the limit squared for functions on the left, which an IN
+  list repeats), and the JSON itself is capped at 1 MiB. A tree that
+  validates prints as the query it was checked as.
 - **Restrictions hold.** A field outside `WithAllowedFields`, an operator
   outside a field's `AllowedOps` or `WithAllowedOps`, and a function outside
   `validate.WithAllowedFunctions` are refused however the query reaches for

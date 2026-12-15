@@ -1,0 +1,36 @@
+---
+import "../styles/landing.css";
+import Logo from "../components/Logo.astro";
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>404 — sift</title>
+    <meta name="robots" content="noindex" />
+    <link rel="icon" type="image/svg+xml" href="/sift/assets/logo.svg" />
+    <link rel="icon" type="image/svg+xml" sizes="16x16" href="/sift/assets/favicon-16.svg" />
+  </head>
+  <body>
+    <div class="wrap" style="min-height:70vh;display:grid;place-content:center;text-align:center;">
+      <div style="color:var(--mut);display:flex;justify-content:center;">
+        <Logo width={44} height={48} />
+      </div>
+      <h1 style="margin:1rem 0 0.4rem;">No record matches this path.</h1>
+      <p class="lead" style="margin:0 auto;">
+        The page you asked for fell through the sieve.
+      </p>
+      <p style="margin-top:1.4rem;">
+        <a href="/sift/" style="color:var(--amber);">
+          Home &amp; playground
+        </a>
+        <span style="color:var(--faint);padding:0 .6rem;">·</span>
+        <a href="/sift/language/" style="color:var(--amber);">
+          Documentation
+        </a>
+      </p>
+    </div>
+  </body>
+</html>

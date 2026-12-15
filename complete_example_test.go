@@ -1,10 +1,10 @@
-package query_test
+package sift_test
 
 import (
 	"fmt"
 	"strings"
 
-	"github.com/heyllave/query"
+	sift "github.com/heyllave/query"
 	"github.com/heyllave/query/complete"
 	"github.com/heyllave/query/parser"
 	"github.com/heyllave/query/validate"
@@ -24,7 +24,7 @@ func completionFields() []validate.FieldConfig {
 // each written so that it reads back as itself.
 func ExampleComplete() {
 	text := "status="
-	c := query.Complete(text, len(text), completionFields(), query.WithStrict())
+	c := sift.Complete(text, len(text), completionFields(), sift.WithStrict())
 
 	fmt.Println("slot:", c.Slot, "field:", c.Field)
 	for _, it := range c.Items {
@@ -41,7 +41,7 @@ func ExampleComplete() {
 func ExampleComplete_typing() {
 	fields := completionFields()
 	for _, text := range []string{"", "st", "status ", "status=re", "status=ready ", "status=ready AND rep"} {
-		c := query.Complete(text, len(text), fields, query.WithStrict())
+		c := sift.Complete(text, len(text), fields, sift.WithStrict())
 		var texts []string
 		for _, it := range c.Items {
 			texts = append(texts, it.Text)
@@ -64,7 +64,7 @@ func ExampleComplete_hostValues() {
 	clusters := []string{"prod", "staging us", "812"}
 
 	text := "cluster="
-	c := query.Complete(text, len(text), completionFields(), query.WithStrict())
+	c := sift.Complete(text, len(text), completionFields(), sift.WithStrict())
 	if c.Slot == parser.SlotValue && c.Field == "cluster" {
 		for _, it := range c.Offer(clusters...) {
 			fmt.Printf("%-10s -> %s\n", it.Label, text[:c.Replace.Offset]+it.Text)
@@ -72,7 +72,7 @@ func ExampleComplete_hostValues() {
 	}
 
 	text = "labels.te"
-	c = query.Complete(text, len(text), completionFields(), query.WithStrict())
+	c = sift.Complete(text, len(text), completionFields(), sift.WithStrict())
 	fmt.Println("slot:", c.Slot, "field:", c.Field, "prefix:", c.Prefix)
 	for _, it := range c.Offer("team", "my key") {
 		fmt.Printf("%-10s -> %s\n", it.Label, text[:c.Replace.Offset]+it.Text)
@@ -89,7 +89,7 @@ func ExampleComplete_hostValues() {
 // The whole word under the cursor is replaced, not only the part before it.
 func ExampleComplete_replace() {
 	text := "stat=x"
-	c := query.Complete(text, 3, completionFields())
+	c := sift.Complete(text, 3, completionFields())
 	accepted := text[:c.Replace.Offset] + c.Items[0].Text + text[c.Replace.Offset+c.Replace.Length:]
 	fmt.Println(accepted)
 	// Output: status=x

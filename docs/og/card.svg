@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
+  <!-- The social card: the lattice mark, the wordmark, the thesis, and one
+       syntax-colored query line. Rasterized to assets/og.png by generate.js. -->
+  <defs>
+    <radialGradient id="glow" cx="30%" cy="-10%" r="90%">
+      <stop offset="0%" stop-color="#ffa057" stop-opacity="0.16"/>
+      <stop offset="55%" stop-color="#ffa057" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="1200" height="630" fill="#121319"/>
+  <rect width="1200" height="630" fill="url(#glow)"/>
+  <rect x="0" y="0" width="1200" height="4" fill="#ffa057" opacity="0.65"/>
+
+  <!-- lattice mark, large -->
+  <g transform="translate(92,150) scale(4.6)">
+    <g fill="#9a9ca8">
+      <path d="M32 8 L37 13 L32 18 L27 13 Z" opacity=".4"/>
+      <path d="M25 15 L30 20 L25 25 L20 20 Z" opacity=".55"/><path d="M39 15 L44 20 L39 25 L34 20 Z" opacity=".55"/>
+      <path d="M18 22 L23 27 L18 32 L13 27 Z" opacity=".4"/><path d="M32 22 L37 27 L32 32 L27 27 Z" opacity=".8"/><path d="M46 22 L51 27 L46 32 L41 27 Z" opacity=".4"/>
+      <path d="M25 29 L30 34 L25 39 L20 34 Z" opacity=".55"/><path d="M39 29 L44 34 L39 39 L34 34 Z" opacity=".55"/>
+      <path d="M18 36 L23 41 L18 46 L13 41 Z" opacity=".3"/><path d="M46 36 L51 41 L46 46 L41 41 Z" opacity=".3"/>
+      <path d="M25 43 L30 48 L25 53 L20 48 Z" opacity=".3"/><path d="M39 43 L44 48 L39 53 L34 48 Z" opacity=".3"/>
+    </g>
+    <path d="M32 36 L38 42 L32 48 L26 42 Z" fill="#ffa057"/>
+    <path d="M32 50 L35 53 L32 56 L29 53 Z" fill="#ffa057" opacity=".5"/>
+  </g>
+
+  <!-- wordmark + thesis -->
+  <text x="420" y="235" font-family="'JetBrains Mono', monospace" font-size="96" font-weight="700" fill="#eceef3" letter-spacing="-3">sift</text>
+  <text x="420" y="308" font-family="Helvetica, Arial, sans-serif" font-size="34" fill="#c9ccd6">One filter language for the search bar,</text>
+  <text x="420" y="354" font-family="Helvetica, Arial, sans-serif" font-size="34" fill="#c9ccd6">the API and the <tspan fill="#ffa057" font-family="'JetBrains Mono', monospace" font-size="31">WHERE</tspan> clause.</text>
+
+  <!-- query line in an editor chip -->
+  <rect x="92" y="448" width="1016" height="86" rx="10" fill="#1a1c22" stroke="#2a2d36"/>
+  <text x="126" y="502" font-family="'JetBrains Mono', monospace" font-size="28" xml:space="preserve"><tspan fill="#eceef3">status</tspan><tspan fill="#ffa057">=</tspan><tspan fill="#7fcf9b">ready</tspan><tspan fill="#c58bff" font-weight="700"> AND </tspan><tspan fill="#eceef3">replicas</tspan><tspan fill="#ffa057">&gt;=</tspan><tspan fill="#7fcf9b">2</tspan><tspan fill="#c58bff" font-weight="700"> AND </tspan><tspan fill="#eceef3">created_at</tspan><tspan fill="#ffa057">&gt;=</tspan><tspan fill="#5cb4e8">now()</tspan><tspan fill="#ffa057">-</tspan><tspan fill="#7fcf9b">30d</tspan></text>
+  <circle cx="1062" cy="491" r="7" fill="#58d68a"/>
+
+  <!-- footer line -->
+  <text x="92" y="585" font-family="'JetBrains Mono', monospace" font-size="22" fill="#696d78">go · typescript · c · wasm · sql — zero dependencies · heyllave.github.io/query</text>
+</svg>

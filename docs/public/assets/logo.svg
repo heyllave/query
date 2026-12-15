@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <!-- sift mark — "lattice": a diamond-shaped field of records; the one
+       that matched is lit and falling out -->
+  <rect x="0" y="0" width="64" height="64" rx="14" fill="#17181d"/>
+  <g fill="#9a9ca8">
+    <path d="M32 8 L37 13 L32 18 L27 13 Z" opacity=".4"/>
+    <path d="M25 15 L30 20 L25 25 L20 20 Z" opacity=".55"/><path d="M39 15 L44 20 L39 25 L34 20 Z" opacity=".55"/>
+    <path d="M18 22 L23 27 L18 32 L13 27 Z" opacity=".4"/><path d="M32 22 L37 27 L32 32 L27 27 Z" opacity=".8"/><path d="M46 22 L51 27 L46 32 L41 27 Z" opacity=".4"/>
+    <path d="M25 29 L30 34 L25 39 L20 34 Z" opacity=".55"/><path d="M39 29 L44 34 L39 39 L34 34 Z" opacity=".55"/>
+    <path d="M18 36 L23 41 L18 46 L13 41 Z" opacity=".3"/><path d="M46 36 L51 41 L46 46 L41 41 Z" opacity=".3"/>
+    <path d="M25 43 L30 48 L25 53 L20 48 Z" opacity=".3"/><path d="M39 43 L44 48 L39 53 L34 48 Z" opacity=".3"/>
+  </g>
+  <path d="M32 36 L38 42 L32 48 L26 42 Z" fill="#ffa057"/>
+  <path d="M32 50 L35 53 L32 56 L29 53 Z" fill="#ffa057" opacity=".5"/>
+</svg>

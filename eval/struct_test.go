@@ -13,15 +13,15 @@ import (
 // time.Time, time.Duration) and every operator class.
 
 type matchInvoice struct {
-	State       string        `query:"state"`
-	Name        string        `query:"name"`
-	Description string        `query:"description"`
-	Total       float64       `query:"total"`
-	Year        int           `query:"year"`
-	Quantity    int64         `query:"quantity"`
-	Active      bool          `query:"active"`
-	CreatedAt   time.Time     `query:"created_at"`
-	TTL         time.Duration `query:"ttl"`
+	State       string        `sift:"state"`
+	Name        string        `sift:"name"`
+	Description string        `sift:"description"`
+	Total       float64       `sift:"total"`
+	Year        int           `sift:"year"`
+	Quantity    int64         `sift:"quantity"`
+	Active      bool          `sift:"active"`
+	CreatedAt   time.Time     `sift:"created_at"`
+	TTL         time.Duration `sift:"ttl"`
 	Internal    string        // no query tag — not queryable
 }
 
@@ -372,9 +372,9 @@ func TestMatchStruct_FunctionPredicates(t *testing.T) {
 // --- coalesce / if ---------------------------------------------------------
 
 type matchInvoiceWithFallback struct {
-	Name     string `query:"name"`
-	Nickname string `query:"nickname"`
-	Active   bool   `query:"active"`
+	Name     string `sift:"name"`
+	Nickname string `sift:"nickname"`
+	Active   bool   `sift:"active"`
 }
 
 func TestMatchStruct_CoalesceAndIf(t *testing.T) {

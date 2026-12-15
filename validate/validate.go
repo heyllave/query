@@ -107,11 +107,22 @@ type Option func(*Validator)
 // WithCustomValidator installs an [AstValidator] hook that extends validation
 // with consumer-defined rules.
 //
-// When set, [AstValidator.GetFieldConfig] is consulted first for every field
-// reference and overrides the static config: a result of (_, false) means the
-// field is unknown, even if it is declared statically. This enables tenant-
-// scoped field access control. Consumers that want to fall back to the static
-// config should do so explicitly inside their implementation.
+// When set, [AstValidator.GetFieldConfig] is consulted for every top-level and
+// nested field reference and overrides the static config: a result of (_, false)
+// means the field is unknown, even if it is declared statically. This enables
+// tenant-scoped field access control. Consumers that want to fall back to the
+// static config should do so explicitly inside their implementation.
+//
+// Scope: the hook governs the record's own fields — including those reached
+// through functions ([lower(secret)]), value-position references ([n>[secret]])
+// and function arguments. It does NOT govern the fields named inside a list
+// selector's condition (`orders@(amount>5)`): those are an element's fields, a
+// separate namespace resolved from the list's [FieldConfig.Elements], not from
+// the record schema the hook describes. To scope which element fields an
+// untrusted query may reach, scope the Elements config (e.g. build a per-request
+// validator), not this hook. Operator and function restrictions
+// ([WithAllowedOps], [WithAllowedFunctions]) do apply inside selectors, since
+// those are not namespaced to a schema.
 //
 // [AstValidator.ValidateCustomRules] is invoked once on the root expression
 // after all built-in checks have run. Errors returned are appended to the
@@ -121,10 +132,18 @@ func WithCustomValidator(cv AstValidator) Option {
 	return func(v *Validator) { v.custom = cv }
 }
 
-// WithAllowedFields restricts queries to the named fields. The restriction is
-// enforced after field resolution, so it also applies to fields a custom
-// [AstValidator] resolves, and to fields referenced inside function arguments
-// and value-position field references.
+// WithAllowedFields restricts queries to the named top-level fields. The
+// restriction is enforced after field resolution, so it also applies to fields a
+// custom [AstValidator] resolves, to fields referenced inside function arguments,
+// and to value-position field references. A nested path (labels.dev) is allowed
+// when its top-level segment (labels) is named.
+//
+// It governs field NAMES in the record schema. It does not reach the element
+// fields named inside a list selector's condition (`orders@(amount>5)`): those
+// live in the list's [FieldConfig.Elements] and cannot be named here, so a list
+// whose top-level name is allowed admits any of its declared element fields.
+// Restrict element fields by scoping the Elements config, not this option.
+// (Operator and function restrictions do apply inside selectors.)
 func WithAllowedFields(fields ...string) Option {
 	return func(v *Validator) {
 		v.allowedFields = make(map[string]bool, len(fields))
@@ -173,6 +192,7 @@ type Validator struct {
 	allowedFields map[string]bool
 	allowedOps    map[Op]bool
 	allowedFuncs  map[string]bool
+	sigs          map[string]Signature
 	// hasLists is set when the schema declares a list field. A schema that
 	// declares one has declared them all, so a selector on any other field
 	// is then an error.
@@ -316,9 +336,10 @@ func (v *Validator) validateQualifier(q *ast.QualifierExpr) {
 	v.checkOperandFields(v.validateValueFuncs(q.EndValue, q.Position), valueOp, q.Position)
 
 	// A function-wrapped qualifier (lower(name)=john) compares the function's
-	// result, whose type is unknown here, so the value is not type-checked.
-	// The operator is still policed: against the global allowed set, and
-	// against each argument field's own operators.
+	// result. Its type is unknown unless the function's signature declares it,
+	// so the value is checked against the declared result kind when there is
+	// one. The operator is policed either way: against the global allowed set,
+	// and against each argument field's own operators.
 	if q.HasFieldFunc() {
 		// What the function gives is not known here, so a date written
 		// short cannot be given a meaning: it is neither taken as a day nor
@@ -326,6 +347,8 @@ func (v *Validator) validateQualifier(q *ast.QualifierExpr) {
 		v.refuseShortDate(&q.Value, q.Position, "value", "compared with "+q.FieldFunc.Name+"()")
 		v.refuseShortDate(q.EndValue, q.Position, "range end value", "compared with "+q.FieldFunc.Name+"()")
 		fields := v.validateFuncCallFields(q.FieldFunc)
+		v.checkFieldFuncValue(q.FieldFunc, &q.Value, q.Position, "value")
+		v.checkFieldFuncValue(q.FieldFunc, q.EndValue, q.Position, "range end value")
 		if !v.opGloballyAllowed(op) {
 			v.addError(ErrOperatorNotAllowed, q.Position, "", string(op),
 				"operator %q is not allowed", string(op))
@@ -352,9 +375,9 @@ func (v *Validator) validateQualifier(q *ast.QualifierExpr) {
 			"operator %q is not allowed for field %q (type %s)", string(op), fieldName, cfg.Type)
 		return
 	}
-	v.checkValue(cfg, &q.Value, q.Position, fieldName, "value")
+	v.checkValue(cfg, &q.Value, op, q.Position, fieldName, "value")
 	if q.EndValue != nil {
-		v.checkValue(cfg, q.EndValue, q.Position, fieldName, "range end value")
+		v.checkValue(cfg, q.EndValue, op, q.Position, fieldName, "range end value")
 	}
 }
 
@@ -414,14 +437,21 @@ func mirrorOp(op Op) Op {
 
 // checkValue type-checks one literal operand against the field, coercing it
 // to the field's type first when the lexer guessed a narrower one (see
-// coerceLiteral). Function- and field-valued operands are resolved at match
-// time and skipped; arithmetic is checked for fields it can never produce.
-func (v *Validator) checkValue(cfg FieldConfig, val *ast.Value, pos token.Position, fieldName, what string) {
+// coerceLiteral). Arithmetic is checked for fields it can never produce, and
+// a function for a declared result kind that cannot fit; field references and
+// functions with no declared result are resolved at match time and skipped.
+// op is the comparison as written, for the hint that suggests swapping a
+// call's argument with the field.
+func (v *Validator) checkValue(cfg FieldConfig, val *ast.Value, op Op, pos token.Position, fieldName, what string) {
 	if !v.coerceShortDate(cfg, val, pos, fieldName, what) {
 		return
 	}
 	coerceLiteral(cfg.Type, val)
 	if isDynamicValue(*val) {
+		if val.Type == ast.ValueFunc {
+			v.checkFuncResult(cfg, val.Func, op, pos, fieldName, what)
+			return
+		}
 		if val.Type != ast.ValueArith {
 			return
 		}
@@ -474,9 +504,20 @@ func (k kind) String() string {
 // kindOf works out what a value gives when every operand is a literal,
 // following the evaluator's rules: a date plus or minus a duration is a
 // date, two dates subtract to a duration, a duration scales by a number.
-// An operand that is a function, a field or text makes the result unknown,
-// which is left to the evaluator.
+// An operand that is a function or a field makes the result unknown, which
+// is left to the evaluator; text has no arithmetic and is undefined.
 func kindOf(val *ast.Value) kind {
+	return kindOfSig(val, nil)
+}
+
+// kindOf is kindOf with this validator's function signatures: a call whose
+// signature declares a single result kind is that kind of operand, so
+// now()-7d is a date and len(name)+1 is a number.
+func (v *Validator) kindOf(val *ast.Value) kind {
+	return kindOfSig(val, v.sigs)
+}
+
+func kindOfSig(val *ast.Value, sigs map[string]Signature) kind {
 	if val == nil {
 		return kindUnknown
 	}
@@ -491,15 +532,26 @@ func kindOf(val *ast.Value) kind {
 		// The evaluator has no arithmetic over text or booleans: 7d-1.5h
 		// subtracts the text "1.5h" and never has a result.
 		return kindUndefined
+	case ast.ValueFunc:
+		if val.Func == nil {
+			return kindUnknown
+		}
+		if s, ok := sigs[val.Func.Name]; ok && s.Result.single() {
+			return s.Result.arithOperand()
+		}
+		return kindUnknown
 	case ast.ValueArith:
 		if val.Arith == nil {
 			return kindUnknown
 		}
-		k := arithKind(kindOf(val.Arith.Left), kindOf(val.Arith.Right), val.Arith.Op)
+		k := arithKind(kindOfSig(val.Arith.Left, sigs), kindOfSig(val.Arith.Right, sigs), val.Arith.Op)
 		if (k == kindNumber || k == kindDuration) && dividesByZero(val.Arith) {
 			return kindUndefined
 		}
-		if k == kindNumber {
+		// Folding proves a result only for a tree of literals: a number that
+		// does not fold because an operand waits for a record is unknown
+		// there, not undefined.
+		if k == kindNumber && literalOnly(val) {
 			if _, _, ok := number(val); !ok {
 				return kindUndefined
 			}
@@ -507,6 +559,22 @@ func kindOf(val *ast.Value) kind {
 		return k
 	default:
 		return kindUnknown
+	}
+}
+
+// literalOnly reports whether a value tree is built of literals alone, with
+// no function call or field reference whose value only a record settles.
+func literalOnly(val *ast.Value) bool {
+	if val == nil {
+		return true
+	}
+	switch val.Type { //nolint:exhaustive // every literal type stands alone
+	case ast.ValueFunc, ast.ValueFieldRef:
+		return false
+	case ast.ValueArith:
+		return val.Arith == nil || (literalOnly(val.Arith.Left) && literalOnly(val.Arith.Right))
+	default:
+		return true
 	}
 }
 
@@ -614,7 +682,7 @@ func (k kind) fits(t FieldValueType) bool {
 // and ttl>10-3 compares a duration with 7. Left alone these never match,
 // which reads as "there are none" rather than as a mistake.
 func (v *Validator) checkArithmetic(cfg FieldConfig, val *ast.Value, pos token.Position, fieldName, what string) {
-	switch k := kindOf(val); {
+	switch k := v.kindOf(val); {
 	case k == kindUnknown:
 	case k == kindUndefined:
 		v.addHinted(func() string { return undefinedHint(val) }, ErrTypeMismatch, pos, fieldName, "",
@@ -812,10 +880,16 @@ type resolvedField struct {
 
 // validateFuncCallFields validates field references inside function
 // arguments, recursing into nested calls and value-position operands, and
-// returns every field that resolved.
+// returns every field that resolved. When the function's signature is
+// declared (see [WithFunctionSignatures]), each argument whose kind is known
+// is also checked against its parameter.
 func (v *Validator) validateFuncCallFields(fc *ast.FuncCallExpr) []resolvedField {
+	sig, hasSig := v.signature(fc.Name)
 	var fields []resolvedField
-	for _, arg := range fc.Args {
+	for i, arg := range fc.Args {
+		if hasSig {
+			v.checkArg(fc, sig.param(i), arg)
+		}
 		switch {
 		case arg.Field != nil:
 			fieldName := arg.Field.String()
@@ -889,8 +963,17 @@ func (v *Validator) validateSelector(s *ast.SelectorExpr) {
 // name of a fork, not of the record that has the forks.
 func (v *Validator) validateElements(list FieldConfig, inner ast.Expression) {
 	scope := New(list.Elements)
+	// Operator and function restrictions are global policies — not tied to a
+	// schema namespace — so they cascade into the element condition. The field
+	// restrictions (allowedFields, custom) are deliberately NOT copied: they name
+	// the record's own fields, while these are an element's fields, a separate
+	// namespace resolved from list.Elements. allowedFields cannot spell an element
+	// field, and the custom hook describes the record schema, not elements; to
+	// scope which element fields are reachable, scope list.Elements. See the
+	// WithAllowedFields / WithCustomValidator docs.
 	scope.allowedOps = v.allowedOps
 	scope.allowedFuncs = v.allowedFuncs
+	scope.sigs = v.sigs
 	scope.missingTest = v.missingTest
 	scope.validate(inner)
 	for _, e := range scope.errors {
@@ -945,6 +1028,23 @@ func (v *Validator) validatePresence(p *ast.PresenceExpr) {
 		v.addHinted(hint, ErrOperatorNotAllowed, p.Position, fieldName, string(OpPresence),
 			"presence check is not allowed for field %q", fieldName)
 	}
+}
+
+// ResolveField returns the config this validator resolves for a field name,
+// by the rules [Validator.Validate] itself used: a custom [AstValidator]
+// first, then the static list, then the nested namespace a dotted path sits
+// in, with [WithAllowedFields] applied over whichever answered.
+//
+// It is how a consumer that has to agree with validation about a field — what
+// type it holds, which operators it takes — asks rather than re-deriving it
+// from the config list and drifting.
+//
+// The config comes back as it was given: its AllowedOps, Elements, Selectors
+// and Values are the caller's own slices, which [New] stored rather than
+// copied. Read them; writing through one reaches into the validator, and into
+// whatever the caller still holds.
+func (v *Validator) ResolveField(name string) (FieldConfig, bool) {
+	return v.resolveField(name)
 }
 
 func (v *Validator) resolveField(name string) (FieldConfig, bool) {

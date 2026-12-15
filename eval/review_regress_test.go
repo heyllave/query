@@ -117,7 +117,11 @@ func TestRegress_Matches(t *testing.T) {
 		{"negative in list", "n IN (-1, 4)", map[string]any{"n": -1}, true},
 		{"wildcard in list", "name IN (jo*, x)", map[string]any{"name": "john"}, true},
 		// A duration suffix followed by an operator is still a duration.
-		{"duration chain", "d>addDays(d, 0)-30m-1h", map[string]any{"d": time.Now()}, true},
+		// On created_at, not d: the subject is that a duration suffix
+		// followed by an operator is still a duration, and d is a date field
+		// — a timestamp in one is read as the day it falls in, which is a
+		// different question and not this case's.
+		{"duration chain", "created_at>addDays(created_at, 0)-30m-1h", map[string]any{"created_at": time.Now()}, true},
 		{"duration in group", "n>=10-(2-3%2)", map[string]any{"n": 9}, true},
 		// A function call's arguments do not make the value a bareword string.
 		{"call args in arithmetic", "n>=2*abs(price)", map[string]any{"n": 10, "price": -3.0}, true},
@@ -199,7 +203,7 @@ func TestRegress_FunctionsAllowedThroughOps(t *testing.T) {
 }
 
 func TestRegress_BusinessDaysBounded(t *testing.T) {
-	prog, err := Compile("addBusinessDays(d, 9000000000000000000)>d", regressFields)
+	prog, err := Compile("addBusinessDays(d, 9000000000000000000)>[d]", regressFields)
 	if err != nil {
 		t.Fatalf("compile: %v", err)
 	}
@@ -350,12 +354,12 @@ func TestRegress_AbsOfMinInt(t *testing.T) {
 }
 
 type regressRec struct {
-	U    uint     `query:"u"`
-	I16  int16    `query:"i16"`
-	PS   *string  `query:"ps"`
-	PF   *float64 `query:"pf"`
-	priv string   `query:"priv"` //nolint:unused // the tag must be ignored, not read
-	Name string   `query:"name"`
+	U    uint     `sift:"u"`
+	I16  int16    `sift:"i16"`
+	PS   *string  `sift:"ps"`
+	PF   *float64 `sift:"pf"`
+	priv string   `sift:"priv"` //nolint:unused // the tag must be ignored, not read
+	Name string   `sift:"name"`
 }
 
 func TestRegress_StructFields(t *testing.T) {

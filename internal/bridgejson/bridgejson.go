@@ -21,7 +21,12 @@ import (
 	"github.com/heyllave/query/validate"
 )
 
-// AST is the JSON-serializable representation of an AST node.
+// AST is the JSON-serializable representation of an AST node. This is THE wire
+// contract the cross-language clients (npm, C/FFI, WASM) depend on: lowercase
+// node kinds, camelCase fields, and derived field lists so a client needs no
+// parser of its own. Change it only together with those clients and the
+// conformance corpus. The human-facing debug JSON in the output package is a
+// separate, unversioned view — do not conflate the two.
 type AST struct {
 	Type     string   `json:"type"`
 	Op       string   `json:"op,omitempty"`
@@ -177,6 +182,94 @@ func valueToJSON(v *ast.Value) *Val {
 // builds under [DefaultMaxLength] and still caps what one call can cost.
 const maxASTJSONLength = 1 << 20
 
+// checkInputNesting refuses caller JSON too deep to decode safely.
+//
+// The refusal carries [parser.CodeNestingTooDeep], like the one on the tree
+// path: a client switching on the code has no other way to tell a depth
+// refusal from any other reason its record was rejected.
+func checkInputNesting(what, data string) error {
+	if depth := jsonNestingDepth(data); depth > maxStackNesting {
+		return tooDeep(what, depth, maxStackNesting)
+	}
+	return nil
+}
+
+// maxStackNesting is how deep anything decoded here may nest, whatever the
+// host allows.
+//
+// Recursion over a tree — decoding it, validating, printing, compiling — is
+// what runs out, and under WASM the stack that runs out is JavaScript's: not
+// a Go panic, so not something [Guard] can recover from. The module dies and
+// stays dead.
+//
+// Measured, on the engine this ships to: 3,000 levels survive and 4,000
+// crash. Half of the survivable depth leaves room for a smaller stack than
+// the one measured, and sits far above the 130 the parser can reach at its
+// default length limit.
+const maxStackNesting = 1500
+
+// maxNestingFor is how deep a tree built from a query of limit characters may
+// be. It is the bridge's half of "a tree is held to what the parser could
+// have built", applied to depth.
+//
+// Depth is not [parser.MaxNesting]. That counts what the *grammar* nests, and
+// caps it at 128 — but a chain is not nesting. `a IN (1,2,…)`, a run of ORs
+// and juxtaposed terms all parse into a left-deep spine as long as the chain,
+// with no grammatical nesting at all, so a 4,800-character query legitimately
+// yields a tree 600 deep. A constant bound refuses trees the parser had just
+// produced, which is what the first version of this did.
+//
+// So it rides on the length limit instead: a query of n characters cannot
+// build a spine longer than n, and grammatical nesting adds at most
+// [parser.MaxNesting] levels on top. A host that raises the limit raises this
+// with it — and a host that raises it far enough to threaten a stack could
+// already do so through the parser, from a query string, which is the hole
+// this does not pretend to close.
+func maxNestingFor(limit int) int {
+	if limit > maxASTJSONLength-parser.MaxNesting {
+		return maxASTJSONLength
+	}
+	return limit + parser.MaxNesting
+}
+
+// jsonNestingDepth is the deepest run of open brackets in data, counted by
+// walking the bytes rather than decoding them, so it costs one pass and no
+// stack. Brackets inside a string are text, not structure.
+func jsonNestingDepth(data string) int {
+	depth, deepest := 0, 0
+	inString, escaped := false, false
+	for i := 0; i < len(data); i++ {
+		switch c := data[i]; {
+		case escaped:
+			escaped = false
+		case inString && c == '\\':
+			escaped = true
+		case inString:
+			if c == '"' {
+				inString = false
+			}
+		case c == '"':
+			inString = true
+		case c == '{' || c == '[':
+			depth++
+			if depth > deepest {
+				deepest = depth
+			}
+		case c == '}' || c == ']':
+			depth--
+		}
+	}
+	return deepest
+}
+
+func tooDeep(what string, depth, limit int) error {
+	return parser.ErrorList{{
+		Message: fmt.Sprintf("%s nests %d levels deep, the limit is %d", what, depth, limit),
+		Code:    parser.CodeNestingTooDeep,
+		Kind:    parser.ErrSyntax,
+	}}
+}
+
 // tooLong is the parser's length-limit failure for a part of a JSON tree, so a
 // client sees the same code whichever way an oversized query arrives.
 func tooLong(what string, length, limit int) error {
@@ -187,16 +280,55 @@ func tooLong(what string, length, limit int) error {
 	}}
 }
 
+// parsedTextFactor is how many times its source the printer may write text
+// the parser reads back (a call, a function on the left, a value that is not
+// a string): a space after each comma, and at most three characters for one
+// where arithmetic over bare text is quoted and grouped (`+a` prints as
+// `+"a"` inside its own parentheses). Four leaves room for all of it.
+const parsedTextFactor = 4
+
 // decoder reads a JSON tree back into an AST under a query length limit.
 type decoder struct {
 	// limit is the query length limit, in characters, that text copied
 	// into the tree as written (a string value, a field name) is held to;
-	// zero or less disables it. Text the parser reads back (a call, a
-	// field function, an arithmetic value) is not held to it: the printer
-	// writes such text longer than its source (a space after each comma,
-	// a group around arithmetic over a string), so the tree of a query at
-	// the limit would not read back. Its cost is bounded by the tree cap.
+	// zero or less disables it, and the bounds below with it.
 	limit int
+	// parsedEach bounds one piece of text the parser reads back. written
+	// and repeated bound all of it: the values and calls, each written once
+	// in the query, and the functions on the left, which the parser
+	// repeats. See [decoder.checkParsedLength].
+	parsedEach        int
+	written, repeated parsedBound
+	// depth is how deep nodeToAST currently is, bounded by [maxNestingFor].
+	// See [decoder.enter].
+	depth int
+}
+
+// parsedBound is a running bound on text the parser reads back.
+type parsedBound struct {
+	what      string // what is bound, for the error
+	used, max int    // in characters
+}
+
+func newDecoder(limit int) *decoder {
+	d := &decoder{limit: limit}
+	if limit > 0 {
+		d.parsedEach = boundedProduct(parsedTextFactor, limit)
+		d.written = parsedBound{what: "values and calls", max: d.parsedEach}
+		d.repeated = parsedBound{what: "field functions", max: boundedProduct(limit, limit)}
+	}
+	return d
+}
+
+// boundedProduct is a*b for positive a and b, or the tree cap when the
+// product would pass it: no text in a tree is longer than the tree, so a
+// larger bound holds nothing, and stopping there keeps the product from
+// overflowing.
+func boundedProduct(a, b int) int {
+	if a > maxASTJSONLength/b {
+		return maxASTJSONLength
+	}
+	return a * b
 }
 
 // checkLength holds text that is printed as written to the query limit.
@@ -207,27 +339,88 @@ func (d *decoder) checkLength(what, text string) error {
 	return nil
 }
 
+// checkParsedLength holds text the parser reads back to what a query within
+// the limit could have printed as, before it is read. Without it such text is
+// bounded by the tree cap alone, and reading it is not linear: a megabyte of
+// arithmetic in one value costs far more than a megabyte of nodes.
+//
+// One piece is held to [parsedTextFactor] times the limit, and so are the
+// values and calls of a tree together: each is written once in the query, so
+// a query within the limit has no more of them. A function on the left is
+// the exception. The parser repeats it across the elements of an IN list
+// (`f(x) IN (1, 2)` reads as two qualifiers, each carrying `f(x)`), so a
+// query of n characters gives up to about n*n/3 characters of them, and
+// they are held to the limit squared.
+func (d *decoder) checkParsedLength(what, text string, all *parsedBound) error {
+	if d.limit <= 0 {
+		return nil
+	}
+	n := utf8.RuneCountInString(text)
+	if n > d.parsedEach {
+		return tooLong(what, n, d.parsedEach)
+	}
+	all.used += n
+	if all.used > all.max {
+		return tooLong(all.what, all.used, all.max)
+	}
+	return nil
+}
+
 // JSONToAST converts a JSON string back into an [ast.Expression]. The tree is
 // untrusted: every part of it that [ast.String] prints as written is held to
 // what the parser could have produced under maxLength (the query length
 // limit in characters; zero or less disables it), so a tree that validates
-// cannot print as a different query.
+// cannot print as a different query. Text the parser reads back is held to
+// a small multiple of what such a query prints as, so the work of reading a
+// tree is bound by the limit and not by the tree cap alone.
 func JSONToAST(data string, maxLength int) (ast.Expression, error) {
 	if len(data) > maxASTJSONLength {
 		return nil, tooLong("AST JSON", len(data), maxASTJSONLength)
+	}
+	// Before decoding, not after: encoding/json recurses as it decodes, so a
+	// tree deep enough to exhaust the stack does so inside Unmarshal, where
+	// no check of ours has run yet. Under WASM that exhausts the JavaScript
+	// call stack, which is not a Go panic and so is not something [Guard] can
+	// recover from — the module dies and stays dead.
+	//
+	// Brackets rather than nodes, because a node can carry an arbitrarily
+	// deep payload of its own: Val.Value is an any, so one qualifier with a
+	// 5,000-deep value never reaches a second node. [decoder.enter] bounds
+	// the nodes; this bounds everything.
+	if depth := jsonNestingDepth(data); depth > maxStackNesting {
+		return nil, tooDeep("tree", depth, maxStackNesting)
 	}
 	var node AST
 	if err := json.Unmarshal([]byte(data), &node); err != nil {
 		return nil, err
 	}
-	d := &decoder{limit: maxLength}
-	return d.nodeToAST(&node)
+	return newDecoder(maxLength).nodeToAST(&node)
 }
+
+// enter counts one level of the tree and refuses one past [maxNestingFor].
+//
+// A node is at least one JSON object, so [jsonNestingDepth] has already
+// bounded this; it is the backstop that keeps the bound true of the tree
+// itself rather than of the text it arrived in.
+func (d *decoder) enter() error {
+	d.depth++
+	// Off with the rest when the host disables the length limit.
+	if d.limit > 0 && d.depth > maxNestingFor(d.limit) {
+		return tooDeep("tree", d.depth, maxNestingFor(d.limit))
+	}
+	return nil
+}
+
+func (d *decoder) leave() { d.depth-- }
 
 func (d *decoder) nodeToAST(n *AST) (ast.Expression, error) {
 	if n == nil {
 		return nil, fmt.Errorf("nil node")
 	}
+	if err := d.enter(); err != nil {
+		return nil, err
+	}
+	defer d.leave()
 	switch n.Type {
 	case "binary":
 		var op token.Type
@@ -277,6 +470,9 @@ func (d *decoder) nodeToAST(n *AST) (ast.Expression, error) {
 		if n.FieldFunc != "" {
 			// The compared function is carried as its source text; read it
 			// back through the parser as a standalone call.
+			if err := d.checkParsedLength("fieldFunc", n.FieldFunc, &d.repeated); err != nil {
+				return nil, err
+			}
 			fc, err := readCall("fieldFunc", n.FieldFunc)
 			if err != nil {
 				return nil, err
@@ -299,6 +495,9 @@ func (d *decoder) nodeToAST(n *AST) (ast.Expression, error) {
 		}
 		return &ast.PresenceExpr{Field: ast.FieldPath(n.Field)}, nil
 	case "call":
+		if err := d.checkParsedLength("call", n.Call, &d.written); err != nil {
+			return nil, err
+		}
 		return readCall("call", n.Call)
 	case "group":
 		inner, err := d.nodeToAST(n.Expr)
@@ -370,7 +569,7 @@ func (d *decoder) jsonToValue(v *Val) (*ast.Value, error) {
 	if v.Type == "string" {
 		// A string is printed as written (quoted or bare), so it is held
 		// to the query limit; every other value is read back through the
-		// parser, under the tree cap.
+		// parser, under the bounds for such text.
 		if err := d.checkLength("value", v.Raw); err != nil {
 			return nil, err
 		}
@@ -385,6 +584,9 @@ func (d *decoder) jsonToValue(v *Val) (*ast.Value, error) {
 		// A list is produced at match time, never by the parser: it has no
 		// source text to read back, and its raw form would print unchecked.
 		return nil, fmt.Errorf("a list value cannot be written in a query")
+	}
+	if err := d.checkParsedLength("value", v.Raw, &d.written); err != nil {
+		return nil, err
 	}
 	parsed := readValue(v.Raw)
 	if parsed == nil || !sameValueType(parsed.Type.String(), v.Type) {
@@ -483,6 +685,9 @@ func symbolToToken(op string) (tok token.Type, ok bool) {
 // repeated field, an operator the language does not have — is an error.
 func ParseFields(fieldsJSON string) ([]validate.FieldConfig, error) {
 	var fields []validate.FieldConfig
+	if err := checkInputNesting("field set", fieldsJSON); err != nil {
+		return nil, fmt.Errorf("invalid fields config: %w", err)
+	}
 	if err := json.Unmarshal([]byte(fieldsJSON), &fields); err != nil {
 		return nil, fmt.Errorf("invalid fields config: %w", err)
 	}

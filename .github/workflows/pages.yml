@@ -20,6 +20,13 @@ on:
   pull_request:
     paths:
       - "docs/**"
+      - "wasm/**"
+      - "internal/bridgejson/**"
+      - "ast/**"
+      - "parser/**"
+      - "validate/**"
+      - "eval/**"
+      - "token/**"
       - ".github/workflows/pages.yml"
   workflow_dispatch:
 
@@ -28,43 +35,78 @@ permissions:
 
 concurrency:
   group: pages-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   build:
     name: Build the site
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
 
       - name: Build the engine for the playground
         run: |
           make -C wasm build
-          mkdir -p docs/assets
-          cp clients/npm/query.wasm docs/assets/query.wasm
-          cp clients/npm/src/wasm_exec.js docs/assets/wasm_exec.js
+          mkdir -p docs/public/assets
+          cp clients/npm/query.wasm docs/public/assets/query.wasm
+          cp clients/npm/src/wasm_exec.js docs/public/assets/wasm_exec.js
 
-      - name: Build with Jekyll
-        uses: actions/jekyll-build-pages@v1
+      - uses: pnpm/action-setup@v6
         with:
-          source: ./docs
-          destination: ./_site
+          version: 10
 
-      - name: Check the playground has its engine
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: docs/pnpm-lock.yaml
+
+      - name: Build the site with Astro
+        working-directory: docs
         run: |
-          test -s _site/assets/query.wasm
-          test -s _site/assets/wasm_exec.js
-          test -s _site/playground/index.html
+          pnpm install --frozen-lockfile
+          pnpm check
+          pnpm format:check
+          pnpm build
+
+      - name: Smoke-test the engine API
+        working-directory: docs
+        # astro build transpiles without typechecking, and the playground
+        # binds to the engine through ambient declarations; this pins those
+        # declarations to the wasm the deploy actually ships.
+        run: node scripts/smoke-engine.ts dist/assets
+
+      - name: Check every gallery example still holds
+        working-directory: docs
+        # The gallery promises that clicking an example shows it doing
+        # something. One that stopped parsing, or that selects none of the
+        # shipped records, breaks that quietly: the page still renders.
+        run: pnpm verify:examples
+
+      - name: Check the site is whole
+        run: |
+          test -s docs/dist/index.html
+          test -s docs/dist/assets/query.wasm
+          test -s docs/dist/assets/wasm_exec.js
+          test -s docs/dist/assets/logo.svg
+          test -s docs/dist/playground/index.html
+          test -s docs/dist/404.html
+          test -s docs/dist/assets/favicon-16.svg
+          test -s docs/dist/assets/fonts/JetBrainsMono-Regular.woff2
+          test -s docs/dist/language/index.html
+          test -s docs/dist/go/index.html
+          grep -q 'id="pg-query"' docs/dist/index.html
+          ! grep -rl "relative_url" docs/dist --include="*.html"
 
       - name: Upload the site
         if: github.event_name != 'pull_request'
-        uses: actions/upload-pages-artifact@v3
+        uses: actions/upload-pages-artifact@v5
         with:
-          path: ./_site
+          path: ./docs/dist
 
   deploy:
     name: Publish to GitHub Pages
@@ -79,4 +121,4 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5

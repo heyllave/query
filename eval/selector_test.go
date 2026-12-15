@@ -23,7 +23,7 @@ func TestSelector_DefensiveBranches(t *testing.T) {
 			}},
 			Selector: "first",
 		}
-		m := compileMatcher(expr, BuiltinFunctions())
+		m := compileMatcher(expr, BuiltinFunctions(), nil)
 		got := m(func(f string) (any, bool) {
 			if f == "name" {
 				return "draft", true
@@ -96,7 +96,7 @@ func TestSelector_DefensiveBranches(t *testing.T) {
 				Value:    ast.Value{Type: ast.ValueString, Str: "x"},
 			},
 		}
-		m := compileMatcher(expr, BuiltinFunctions())
+		m := compileMatcher(expr, BuiltinFunctions(), nil)
 		got := m(func(f string) (any, bool) {
 			if f == "tags" {
 				return []string{"a", "b"}, true
@@ -118,7 +118,7 @@ func TestSelector_DefensiveBranches(t *testing.T) {
 				Value:    ast.Value{Type: ast.ValueString, Str: "x"},
 			},
 		}
-		m := compileMatcher(expr, BuiltinFunctions())
+		m := compileMatcher(expr, BuiltinFunctions(), nil)
 		got := m(func(f string) (any, bool) {
 			if f == "line_items" {
 				return []*orderItem{nilItem}, true
@@ -136,7 +136,7 @@ func TestSelector_DefensiveBranches(t *testing.T) {
 		expr := &ast.SelectorExpr{
 			Base: &ast.PresenceExpr{Field: ast.FieldPath{"items"}},
 		}
-		m := compileMatcher(expr, BuiltinFunctions())
+		m := compileMatcher(expr, BuiltinFunctions(), nil)
 		got := m(func(f string) (any, bool) {
 			if f == "items" {
 				return []any{"a"}, true
@@ -153,7 +153,7 @@ func TestSelector_DefensiveBranches(t *testing.T) {
 			Base:     &ast.PresenceExpr{Field: ast.FieldPath{"items"}},
 			Selector: "first",
 		}
-		m := compileMatcher(expr, BuiltinFunctions())
+		m := compileMatcher(expr, BuiltinFunctions(), nil)
 		got := m(func(f string) (any, bool) {
 			if f == "items" {
 				return nil, true
@@ -319,12 +319,12 @@ func TestCompile_Selector_MapElements(t *testing.T) {
 }
 
 // orderItem demonstrates struct-tagged element shapes. The accessor used
-// inside @(...) resolves fields by `query` tag, matching [StructAccessor].
+// inside @(...) resolves fields by `sift` tag, matching [StructAccessor].
 type orderItem struct {
-	Status string  `query:"status"`
-	Qty    int64   `query:"qty"`
-	Price  float64 `query:"price"`
-	SKU    string  `query:"sku"`
+	Status string  `sift:"status"`
+	Qty    int64   `sift:"qty"`
+	Price  float64 `sift:"price"`
+	SKU    string  `sift:"sku"`
 }
 
 // TestCompile_Selector_StructElements verifies @(...) iterates slices of
@@ -573,16 +573,16 @@ func TestSelector_Composition(t *testing.T) {
 // --- Selectors against struct-bound records via MatchStruct ----------------
 
 type lineItem struct {
-	Status string  `query:"status"`
-	Price  float64 `query:"price"`
-	Qty    int64   `query:"qty"`
-	SKU    string  `query:"sku"`
+	Status string  `sift:"status"`
+	Price  float64 `sift:"price"`
+	Qty    int64   `sift:"qty"`
+	SKU    string  `sift:"sku"`
 }
 
 type cart struct {
-	Customer string     `query:"customer"`
-	Total    float64    `query:"total"`
-	Orders   []lineItem `query:"orders"`
+	Customer string     `sift:"customer"`
+	Total    float64    `sift:"total"`
+	Orders   []lineItem `sift:"orders"`
 }
 
 // TestSelector_MatchStruct_StructSlice_NoInner covers the subset of selector
@@ -696,8 +696,8 @@ func TestSelector_StructSlice_Inner(t *testing.T) {
 // --- Selectors against []*Struct (slice of pointers) ----------------------
 
 type orderRef struct {
-	Customer string      `query:"customer"`
-	Orders   []*lineItem `query:"orders"`
+	Customer string      `sift:"customer"`
+	Orders   []*lineItem `sift:"orders"`
 }
 
 // TestSelector_PointerSlice_Inner verifies that selector evaluation handles

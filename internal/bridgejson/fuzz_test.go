@@ -17,6 +17,9 @@ func FuzzBridgeRoundTrip(f *testing.F) {
 		"a=1", `contains(tags, "x")`, `contains(tags,"x") AND b>1`, "lower(name)=john",
 		"x IN (a, b)", "x NOT IN (a)", "n:1..5", "d>now()-7d", "t>=[base]*2", `name="a b"`,
 		"NOT items@all(x=1)", "items@first", `a=\(`, `name=*\\`, "f(in)", `A=0 %0\\\\*`,
+		// The shapes the printer writes longest, which the bounds on a
+		// tree's parsed text have to leave room for.
+		"x=(a+a+a)", "f(or,or) IN (1,2)", "f(1111-1111) IN (1,2)",
 	} {
 		f.Add(s)
 	}

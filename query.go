@@ -1,4 +1,4 @@
-package query
+package sift
 
 import (
 	"github.com/heyllave/query/ast"
@@ -59,6 +59,17 @@ func WithStrict() Option {
 	}
 }
 
+// WithParseConfig sets the whole grammar — the length limit and the strict
+// options together — from a [parser.Config] a caller already holds. It is the
+// counterpart of [github.com/heyllave/query/eval.WithParseConfig], so a host
+// that threads one config through both parsing and evaluation does not restate
+// it as separate options.
+func WithParseConfig(cfg parser.Config) Option {
+	return func(o *options) {
+		o.parse = cfg
+	}
+}
+
 func defaultOptions() options {
 	return options{parse: parser.Config{MaxLength: DefaultMaxLength}}
 }
@@ -90,6 +101,31 @@ func ParseAndValidate(q string, fields []validate.FieldConfig, opts ...Option) (
 	return expr, nil
 }
 
+// Compile parses, validates, and compiles a boolean predicate query in one
+// call, returning the evaluator's [eval.Program] ready to match records. It
+// is [eval.Compile] under this package's parsing options; a caller that wants
+// the evaluator's own options (custom functions, allowed-field restrictions)
+// uses eval.Compile directly.
+func Compile(q string, fields []validate.FieldConfig, opts ...Option) (*eval.Program, error) {
+	o := defaultOptions()
+	for _, opt := range opts {
+		opt(&o)
+	}
+	return eval.Compile(q, fields, eval.WithParseConfig(o.parse))
+}
+
+// CompileValue parses, validates, and compiles a value expression in one
+// call, returning the evaluator's [eval.ValueProgram] ready to compute
+// against records. Condition grammar switches do not affect value
+// expressions, just as in [eval.CompileValue]; only the length limit applies.
+func CompileValue(q string, fields []validate.FieldConfig, opts ...Option) (*eval.ValueProgram, error) {
+	o := defaultOptions()
+	for _, opt := range opts {
+		opt(&o)
+	}
+	return eval.CompileValue(q, fields, eval.WithMaxLength(o.parse.MaxLength))
+}
+
 // Match compiles a boolean predicate query and evaluates it against a single
 // record in one call. It is a convenience for one-off checks; to evaluate the
 // same query against many records, compile once with [github.com/heyllave/query/eval.Compile]
@@ -101,11 +137,7 @@ func Match(q string, fields []validate.FieldConfig, record map[string]any) (bool
 // MatchWith is Match with parsing options. Strict options only affect this call;
 // Match retains its original function type and default grammar.
 func MatchWith(q string, fields []validate.FieldConfig, record map[string]any, opts ...Option) (bool, error) {
-	o := defaultOptions()
-	for _, opt := range opts {
-		opt(&o)
-	}
-	prog, err := eval.Compile(q, fields, eval.WithParseConfig(o.parse))
+	prog, err := Compile(q, fields, opts...)
 	if err != nil {
 		return false, err
 	}
@@ -125,11 +157,7 @@ func Eval(q string, fields []validate.FieldConfig, record map[string]any) (any, 
 // EvalWith is Eval with the optional query length limit. Condition grammar
 // switches do not affect value expressions, just as in eval.CompileValue.
 func EvalWith(q string, fields []validate.FieldConfig, record map[string]any, opts ...Option) (any, error) {
-	o := defaultOptions()
-	for _, opt := range opts {
-		opt(&o)
-	}
-	prog, err := eval.CompileValue(q, fields, eval.WithMaxLength(o.parse.MaxLength))
+	prog, err := CompileValue(q, fields, opts...)
 	if err != nil {
 		return nil, err
 	}

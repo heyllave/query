@@ -1,8 +1,8 @@
-# query
+# sift
 
 [![CI](https://github.com/heyllave/query/actions/workflows/ci.yml/badge.svg)](https://github.com/heyllave/query/actions/workflows/ci.yml)
 
-Pure Go query language library. Handles lexing, parsing, AST construction, validation, and evaluation of a unified query syntax used across all clients (CLI, Web UI, API, VS Code, WASM).
+`sift` is a pure Go query language library. It handles lexing, parsing, AST construction, validation, and evaluation of a unified query syntax used across all clients (CLI, Web UI, API, VS Code, WASM). Import `github.com/heyllave/query` and write `sift.Parse`.
 
 Zero external dependencies. Compiles to WebAssembly.
 
@@ -23,26 +23,34 @@ go get github.com/heyllave/query
 
 | Package | Purpose |
 |---------|---------|
-| `query` | Top-level API: `Parse()`, `Validate()`, `ParseAndValidate()`, and one-shot `Match()` / `Eval()` |
-| `query/token` | Lexical token types and position tracking |
-| `query/ast` | AST nodes, `Visitor[T]` pattern, `Walk`, `String` |
-| `query/parser` | Lexer and recursive descent parser |
-| `query/validate` | Field configuration and AST validation |
-| `query/eval` | Compile-and-match engine (`Compile`/`Match`), value evaluation (`CompileValue`/`Eval`), functions, struct binding |
-| `query/complete` | Completion for a query being typed: what belongs at the cursor, and what the schema can suggest there |
+| `sift` | Top-level API: `Parse()`, `Validate()`, `ParseAndValidate()`, and one-shot `Match()` / `Eval()` |
+| `sift/token` | Lexical token types and position tracking |
+| `sift/ast` | AST nodes, `Visitor[T]` pattern, `Walk`, `String` |
+| `sift/parser` | Lexer and recursive descent parser |
+| `sift/validate` | Field configuration and AST validation |
+| `sift/eval` | Compile-and-match engine (`Compile`/`Match`), value evaluation (`CompileValue`/`Eval`), functions, struct binding |
+| `sift/complete` | Completion for a query being typed: what belongs at the cursor, and what the schema can suggest there |
+
+**Lightweight core.** A host that only parses and validates — turning a query
+into SQL, a filter, or JSON, and rejecting bad input — imports `token`, `ast`,
+`parser`, `validate` and, optionally, `complete`. These never import the
+evaluator, the CLI, or the WASM/C bridges, so none of that surface is compiled
+into such a build. Importing the top-level `sift` package or `sift/eval`
+brings in the evaluator and its functions. The boundary is enforced by a test
+(`boundary_test.go`), and the whole module is zero-dependency.
 
 ## Quick Start
 
 ```go
 // Parse
-expr, err := query.Parse("state=draft AND total>50000")
+expr, err := sift.Parse("state=draft AND total>50000")
 
 // Validate
 fields := []validate.FieldConfig{
     {Name: "state", Type: validate.TypeText, AllowedOps: validate.TextOps},
     {Name: "total", Type: validate.TypeDecimal, AllowedOps: validate.NumericOps},
 }
-err = query.Validate(expr, fields)
+err = sift.Validate(expr, fields)
 
 // Or compile and evaluate in one shot
 prog, err := eval.Compile("state=draft AND total>50000", fields)
@@ -170,9 +178,9 @@ Compile against Go structs for type-safe evaluation:
 
 ```go
 type Invoice struct {
-    State     string    `query:"state"`
-    Total     float64   `query:"total"`
-    CreatedAt time.Time `query:"created_at"`
+    State     string    `sift:"state"`
+    Total     float64   `sift:"total"`
+    CreatedAt time.Time `sift:"created_at"`
     Internal  string    // no tag = not queryable
 }
 
@@ -180,7 +188,7 @@ prog, err := eval.CompileFor[Invoice]("state=draft AND total>50000")
 prog.MatchStruct(Invoice{State: "draft", Total: 60000}) // true
 ```
 
-Every Go numeric kind is supported (signed and unsigned, any width, named types). A pointer field is dereferenced, and a nil pointer is a missing field. A `query` tag on an unexported field is ignored, since reflection cannot read it.
+Every Go numeric kind is supported (signed and unsigned, any width, named types). A pointer field is dereferenced, and a nil pointer is a missing field. A `sift` tag on an unexported field is ignored, since reflection cannot read it.
 
 ```go
 
@@ -219,9 +227,12 @@ addBusinessDays(created_at, 3) // add days, skipping weekends
 
 // Date generators
 // (use in eval context)
-now()                     // current timestamp
-today()                   // midnight today
-daysAgo(7)                // 7 days ago
+now()                     // current instant
+today()                   // today, as a whole day: created_at=today()
+                          // is anything created today, not just midnight
+addDays(today(), -1)      // yesterday, as a whole day (today()-1d is an
+                          // instant 24h back, which DST can move off the day)
+daysAgo(7)                // this moment 7 days ago (an instant, not a day)
 
 // Numeric functions
 abs(balance)>=100         // absolute value (preserves int/float kind)
@@ -239,7 +250,7 @@ first(tags)               // first/last element
 int("42")                 // parse to int64; float(...), string(...)
 ```
 
-Every built-in declares its argument count, so `lower(a, b)` or a misspelled name is a compile error rather than a predicate that is silently false. A built-in given a missing field (nil) resolves to no value, so `len(name)>3` does not match a record without a name.
+Every built-in declares its argument count and its signature — what each parameter takes and what the result is — so `lower(a, b)`, a misspelled name, `month(12)` (month takes a date) or `createdAt=len(name)` (a number compared with a date field) is a compile error with a hint, rather than a predicate that is silently false. A built-in given a missing field (nil) resolves to no value, so `len(name)>3` does not match a record without a name.
 
 ## Custom Functions
 
@@ -262,6 +273,8 @@ prog, err := eval.Compile("wordCount(description)>3", fields,
 ```
 
 A call to a function that is not registered, or with an argument count outside its `Arity` (`eval.Exactly`, `eval.AtLeast`, `eval.Between`), is a compile error (`eval.ErrUnknownFunction`, `eval.ErrArity`) rather than a predicate that is silently false. A function that returns `nil` or an error resolves to no value, so the surrounding comparison is false; an error from a nested call propagates the same way.
+
+A custom function may also declare a `Signature` (`validate.Signature`) naming the kind each parameter takes and the kind its result is; calls are then type-checked the way the built-ins are. Without one, calls are checked for arity and nothing else.
 
 Disable built-ins if you want full control:
 
@@ -308,7 +321,13 @@ So a field declared with only `=` can be tested for equality and nothing else.
 
 The built-in day-count functions (`daysAgo`, `addDays`, `addBusinessDays`) accept at most ±`eval.MaxCalendarDays` days (about 10,000 years). `addBusinessDays` skips whole weeks arithmetically outside the span of the holiday list, so its cost does not grow with the count.
 
-Independently of `WithMaxLength`, the parser refuses a query that nests groups, negations, selectors, parenthesised values or function calls more than `parser.MaxNesting` (128) levels deep (`nestingTooDeep`), so disabling the length limit cannot be used to exhaust the stack.
+Independently of `WithMaxLength`, the parser refuses a query that nests groups, negations, selectors, parenthesised values or function calls more than `parser.MaxNesting` (128) levels deep (`nestingTooDeep`).
+
+That bounds *nesting*, not the tree. A chain is not nesting: `a IN (1,2,…)`, a run of `OR`s and a run of juxtaposed terms each parse into a left-deep spine as long as the chain, which walking the tree recurses down. A length limit bounds the chain, but only to the length it allows: at a limit of a few thousand characters a query can still build a tree deep enough to exhaust the stack, and disabling the limit removes the bound entirely. Keep `WithMaxLength` set, and modest — the default 256 is comfortably safe.
+
+A **tree posted to a bridge** is bounded separately, and not by either of those. The WASM and C entry points refuse JSON nesting more than **1,500 levels** deep (`nestingTooDeep`), whatever `maxLength` is set to. The figure is measured rather than chosen — 3,000 survives and 4,000 crashes — and it is fixed, because the stack it protects does not grow with the length limit. Under WASM the stack that runs out is JavaScript's, which is not a Go panic and so cannot be recovered: the module dies for the life of the page.
+
+The parser and the bridge therefore disagree at the margin. A host that raises `maxLength` well past the default can write a chain longer than 1,500 links, which parses but is refused on the way back out: `a IN (…)` with 1,600 values at a `maxLength` of 4,000 builds a tree 1,601 deep. Refusing is the safe side, and at the default limit nothing can reach it; [#35](https://github.com/signadot/sift/issues/35) tracks making the two agree.
 
 A consumer that only parses and validates, then translates the tree itself (to SQL, to an API filter), should also name the functions it can translate. The validator otherwise accepts any function name, because which functions exist is the evaluator's business:
 
@@ -379,25 +398,43 @@ runnable example covering all three use cases.
 Implement `ast.Visitor[T]` to transform the AST into any target:
 
 ```go
-type sqlVisitor struct{ params []any }
+// columns is the allowlist: the only text a query can put into the SQL.
+var columns = map[string]string{
+    "state": "invoices.state",
+    "total": "invoices.total",
+}
+
+type sqlVisitor struct {
+    params []any
+    err    error
+}
 
 func (v *sqlVisitor) VisitBinary(e *ast.BinaryExpr) string {
     left := ast.Visit[string](v, e.Left)
     right := ast.Visit[string](v, e.Right)
-    if e.Op == token.And { return left + " AND " + right }
+    if e.Op == token.And {
+        return left + " AND " + right
+    }
     return left + " OR " + right
 }
 
 func (v *sqlVisitor) VisitQualifier(e *ast.QualifierExpr) string {
+    col, ok := columns[e.Field.String()]
+    if !ok {
+        v.err = fmt.Errorf("field %q cannot be queried", e.Field.String())
+        return ""
+    }
     v.params = append(v.params, e.Value.Any())
-    return fmt.Sprintf("%s %s $%d", e.Field, ast.SQLOperator(e.Operator, false), len(v.params))
+    return fmt.Sprintf("%s %s $%d", col, output.SQLOperator(e.Operator, false), len(v.params))
 }
 // ... implement remaining 5 methods ...
 
 v := &sqlVisitor{}
 where := ast.Visit[string](v, expr)
-// "state = $1 AND total > $2", params: ["draft", 50000]
+// "invoices.state = $1 AND invoices.total > $2", params: ["draft", 50000]
 ```
+
+A field name is text the query supplies: `["1=1 OR state"]=x` parses, and a field declared `Nested` accepts any key under it, so a name is not safe to write into SQL even after validation. Look every field up in your own table, bind a nested key as a parameter, map every function through a table of its own, and bind every value. [`examples/sql`](examples/sql/) is the complete version.
 
 See [`examples/`](examples/) for complete implementations of SQL, JSON, filter function, and struct binding visitors.
 
@@ -440,7 +477,7 @@ Semantics on edge cases:
 Element shapes inside `@(...)`, `@any`, `@all`, `@none`:
 
 - `map[string]any` — inner fields resolve by key: `orders@(status=shipped)` reads `"status"` on each map.
-- Struct with `query:"..."` tags — inner fields resolve by tag, same contract as `StructAccessor`.
+- Struct with `sift:"..."` tags — inner fields resolve by tag, same contract as `StructAccessor`.
 - Any other type (primitives, untyped slices) — inner field lookups return `(nil, false)` and do not match.
 
 Validation of list fields only requires the field to be declared. `OpPresence` is not required for a field used as a selector base.
@@ -457,7 +494,7 @@ Codegen via `Visitor[T]` is the consumer's responsibility — the library does n
 
 ## Completion
 
-`query.Complete` tells a search box what to suggest at the cursor of a query that is still being typed. It answers from the schema, so it needs no network and never suggests what validation would refuse:
+`sift.Complete` tells a search box what to suggest at the cursor of a query that is still being typed. It answers from the schema, so it needs no network and never suggests what validation would refuse:
 
 ```go
 fields := []validate.FieldConfig{
@@ -466,7 +503,7 @@ fields := []validate.FieldConfig{
     {Name: "cluster", Type: validate.TypeText, AllowedOps: validate.TextOps},
 }
 
-c := query.Complete("status=", 7, fields, query.WithStrict())
+c := sift.Complete("status=", 7, fields, sift.WithStrict())
 // c.Slot  = value, c.Field = "status"
 // c.Items = ready, "not ready", failed   (a value with a space comes quoted)
 ```
@@ -474,7 +511,7 @@ c := query.Complete("status=", 7, fields, query.WithStrict())
 Values that live in your own data go through `Offer`, which writes each candidate the way the grammar needs it:
 
 ```go
-c = query.Complete("cluster=", 8, fields, query.WithStrict())
+c = sift.Complete("cluster=", 8, fields, sift.WithStrict())
 if c.Slot == parser.SlotValue && c.Field == "cluster" {
     c.Items = c.Offer("prod", "staging us", "812") // prod, "staging us", "812"
 }
@@ -520,9 +557,9 @@ What a caller can rely on, and what holds the library to it:
 | The host's own functions cannot crash it either. | A panic inside a function registered with `WithFunctions` becomes an error from that call. |
 | It behaves the same everywhere Go runs. | CI runs the tests on Linux, macOS and Windows, on the oldest supported Go and the newest, and on a 32-bit build. |
 
-Limits that apply to every query: 256 characters unless `WithMaxLength` says otherwise, `parser.MaxNesting` (128) levels of nesting, and ±`eval.MaxCalendarDays` for day arithmetic. A query runs in time proportional to its length and the size of the record; there are no loops, no recursion and no user-defined functions in the language.
+Limits that apply to every query: 256 characters unless `WithMaxLength` says otherwise, `parser.MaxNesting` (128) levels of nesting, and ±`eval.MaxCalendarDays` for day arithmetic. A tree posted to the WASM or C bridge is bounded separately, at 1,500 levels of JSON nesting whatever the length limit says. A query runs in time proportional to its length and the size of the record; there are no loops, no recursion and no user-defined functions in the language.
 
-Pin a tag (`go get github.com/heyllave/query@v0.4.0`). Before `v1.0.0` the Go API may still change between minor versions; the changelog lists every such change. From `v1.0.0` on, versions follow semantic versioning: the grammar, the error codes, the JSON tree and the exported Go API only change incompatibly in a major version. See `SECURITY.md` for what counts as a vulnerability and how to report one.
+Pin a tag (`go get github.com/heyllave/query@v0.5.0`). Before `v1.0.0` the Go API may still change between minor versions; the changelog lists every such change. From `v1.0.0` on, versions follow semantic versioning: the grammar, the error codes, the JSON tree and the exported Go API only change incompatibly in a major version. See `SECURITY.md` for what counts as a vulnerability and how to report one.
 
 ## Operators
 
@@ -555,7 +592,7 @@ Pin a tag (`go get github.com/heyllave/query@v0.4.0`). Before `v1.0.0` the Go AP
 - **Query sandboxing** — `WithAllowedFields`, `WithAllowedOps`, `WithMaxDepth` let you expose different query capabilities to different user roles.
 - **Built-in + custom functions** — string (`lower`, `contains`), date-component (`year`, `hour`, `weekday`), numeric math (`abs`, `round`, `min`/`max`), and list aggregation (`count`, `sum`, `avg`) families out of the box; register your own with `WithFunctions`.
 - **Rich value types** — native support for dates (`2026-01-01`), durations (`1d`, `4h`), wildcards (`John*`), and ranges (`field:start..end`).
-- **Struct binding** — `query:"field_name"` tags on Go structs auto-generate field configs.
+- **Struct binding** — `sift:"field_name"` tags on Go structs auto-generate field configs.
 - **Round-trip fidelity** — `ast.String(ast.Parse(q)) == q` for all normalized queries.
 - **TypeScript package** — full type definitions, visitor pattern, and WASM loader for browser/Node.js.
 - **Any other language** — a C shared library (`clients/ffi`) exposes the same engine with the same JSON contract to anything that can call C.
@@ -576,7 +613,7 @@ The language covers most of what general-purpose expression engines offer for fi
 - **Calls need no space** — a function call is a name directly followed by `(`. With a space it is a term and a group: `urgent (state=open OR state=new)` is `urgent AND (...)`.
 - **Case-insensitive keywords** — `and`/`or`/`not`/`in` accepted in any case.
 - **Negated comparisons** — `total!>50000` desugars to `NOT total>50000`; missing-field safe. The same holds through a function: `len(name)!>5`.
-- **Negated wildcards** — `name!=Jo*` is the negation of the pattern on a present field; `ast.SQLOperator` renders it as `NOT LIKE`.
+- **Negated wildcards** — `name!=Jo*` is the negation of the pattern on a present field; `output.SQLOperator` renders it as `NOT LIKE`.
 - **Datetime literals** — `created_at>=2026-01-01T10:00:00Z` (RFC 3339, optional fraction and zone) is an instant. A quoted timestamp on a date field is read the same way.
 - **Day literals** — a date without a time (`created_at=2026-09-28`) denotes the whole UTC day: `=` matches any instant in it, `!=` any instant outside it, `<=` anything before its end, `>` anything at or after its end, and a range `created_at:2026-01-01..2026-01-31` covers all of the 31st. A value stored at midnight reads the same either way, so pure date fields are unaffected. SQL backends should lower `=` on a day literal to `>= day AND < day+1` (see `examples/sql`). On a field declared as a date, the day may be written without its leading zeros, `created_at=2026-9-5`; anywhere else that run is the subtraction it looks like, and a text or number field refuses it (see the Grammar page).
 - **Non-ASCII terms** — a bare word may contain any non-ASCII character (`café`, `日本`), in field position or as a value. Unicode spaces (no-break, ideographic) separate terms like an ASCII space.
@@ -645,21 +682,21 @@ Not language features, but worth knowing before deploying at scale:
 
 **Choose expr-lang** when you need a general-purpose expression engine for business rules, computed fields, or template evaluation where the full power of arithmetic, arrays, and ternary operators matters.
 
-## CLI — `query explain`, `filter`, `eval`, `map`
+## CLI — `sift explain`, `filter`, `eval`, `map`
 
-`query filter`, `query eval` and `query map` run a query over JSON records from a pipe, the way `jq` does. Records are one object per line or one array; the fields a query names are typed from the records unless `--schema` gives a field list.
+`sift filter`, `sift eval` and `sift map` run a query over JSON records from a pipe, the way `jq` does. Records are one object per line or one array; the fields a query names are typed from the records unless `--schema` gives a field list.
 
 ```bash
-query filter 'state=draft AND total>50000' < events.jsonl             # matching records, unchanged
-query eval -r 'upper([name])' < events.jsonl                           # one value per record
-query map 'id, total=[total]*1.1, team=[labels.team]' < events.jsonl  # one reshaped object per record
-yq -o json '.events[]' data.yaml | query filter 'created_at>=now()-7d' | jq '{id}'
+sift filter 'state=draft AND total>50000' < events.jsonl             # matching records, unchanged
+sift eval -r 'upper([name])' < events.jsonl                           # one value per record
+sift map 'id, total=[total]*1.1, team=[labels.team]' < events.jsonl  # one reshaped object per record
+yq -o json '.events[]' data.yaml | sift filter 'created_at>=now()-7d' | jq '{id}'
 ```
 
-The `query explain` command parses a query expression and visualizes the AST for debugging:
+The `sift explain` command parses a query expression and visualizes the AST for debugging:
 
 ```bash
-go run ./cmd/query explain "status=active AND priority>3"
+go run ./cmd/sift explain "status=active AND priority>3"
 ```
 
 ```
@@ -675,7 +712,7 @@ AndExpr
 Nested groups and NOT:
 
 ```bash
-go run ./cmd/query explain "(state=draft OR state=issued) AND NOT cancelled"
+go run ./cmd/sift explain "(state=draft OR state=issued) AND NOT cancelled"
 ```
 
 ```
@@ -696,7 +733,7 @@ AndExpr
 JSON output for programmatic use:
 
 ```bash
-go run ./cmd/query explain --json "status=active"
+go run ./cmd/sift explain --json "status=active"
 ```
 
 ```json

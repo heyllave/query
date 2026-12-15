@@ -1,0 +1,16 @@
+// Type-checks everything, including the tests and the examples, which the
+// build config leaves out because they are not part of the published dist/.
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "rootDir": ".",
+    // The tests run on Node 22 under its type stripping, so they import each
+    // other by the file that is really there and may use what that runtime
+    // has. The published build keeps the older target in tsconfig.json.
+    "target": "ES2022",
+    "allowImportingTsExtensions": true
+  },
+  "include": ["src/**/*", "test/**/*", "examples/**/*"],
+  "exclude": ["node_modules", "dist"]
+}

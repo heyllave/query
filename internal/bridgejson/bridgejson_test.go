@@ -2,6 +2,7 @@ package bridgejson
 
 import (
 	"encoding/json"
+	"math"
 	"strings"
 	"testing"
 
@@ -231,6 +232,9 @@ func TestValidate_ATreeCannotPrintAFieldItDidNotValidate(t *testing.T) {
 
 func TestJSONToAST_HoldsATreeToTheQueryLengthLimit(t *testing.T) {
 	long := strings.Repeat("a", DefaultMaxLength+1)
+	// One character past what a single piece of parsed text may run to.
+	sums := "1" + strings.Repeat("+1", parsedTextFactor*DefaultMaxLength/2)
+	sumNode, callNode, funcNode := parsedTextNodes()
 	cases := []struct {
 		name string
 		node string
@@ -241,6 +245,19 @@ func TestJSONToAST_HoldsATreeToTheQueryLengthLimit(t *testing.T) {
 		{"a field name", `{"type":"presence","field":["` + long + `"]}`},
 		{"a field name in segments", `{"type":"presence","field":["` + strings.Repeat(`a","`, DefaultMaxLength/2) + `a"]}`},
 		{"the whole tree", `{"type":"presence","field":["f"]}` + strings.Repeat(" ", maxASTJSONLength)},
+		// Text the parser reads back has its own bound, above the limit
+		// because the printer writes it longer than its source.
+		{"a predicate call", `{"type":"call","call":"f(` + sums + `)"}`},
+		{"a field function",
+			`{"type":"qualifier","op":"=","field":[],"fieldFunc":"f(` + sums + `)","value":{"type":"integer","raw":"1"}}`},
+		{"an arithmetic value", `{"type":"qualifier","op":"=","field":["f"],"value":{"type":"arithmetic","raw":"` + sums + `"}}`},
+		{"an arithmetic range end",
+			`{"type":"qualifier","op":"..","field":["f"],"value":{"type":"integer","raw":"1"},"endValue":{"type":"arithmetic","raw":"` + sums + `"}}`},
+		// So does all of it together: each piece below is within the limit.
+		{"values in all", orChain(parsedTextFactor+1, sumNode)},
+		{"calls in all", orChain(parsedTextFactor+1, callNode)},
+		{"a value beside calls", orChain(parsedTextFactor+1, callNode, sumNode)},
+		{"field functions in all", orChain(DefaultMaxLength+1, funcNode)},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -270,8 +287,16 @@ func TestJSONToAST_AcceptsTheTreeOfAQueryAtTheLengthLimit(t *testing.T) {
 		"a predicate call":    "f(" + args[:DefaultMaxLength-3] + ")",
 		"a field function":    "f(" + args[:DefaultMaxLength-5] + ")=1",
 		"an arithmetic value": "x=" + strings.Repeat("1+", (DefaultMaxLength-3)/2) + "1",
-		"a field name":        strings.Repeat("a", DefaultMaxLength),
-		"a string value":      "x=" + strings.Repeat("a", DefaultMaxLength-2),
+		// The longest the printer makes one piece: each `+a` comes back
+		// quoted and inside a group of its own, three characters for one.
+		"arithmetic over bare text": "x=(a" + strings.Repeat("+a", (DefaultMaxLength-5)/2) + ")",
+		// The most parsed text one query gives: the function on the left is
+		// carried by every qualifier its IN list lowers to, and a reserved
+		// word as its argument prints in brackets.
+		"a field function across an IN list": "f(or" + strings.Repeat(",or", DefaultMaxLength/6-2) + ") IN (1" +
+			strings.Repeat(",1", DefaultMaxLength/4-3) + ")",
+		"a field name":   strings.Repeat("a", DefaultMaxLength),
+		"a string value": "x=" + strings.Repeat("a", DefaultMaxLength-2),
 	} {
 		t.Run(name, func(t *testing.T) {
 			if len(q) > DefaultMaxLength {
@@ -319,6 +344,56 @@ func TestJSONToAST_HoldsATreeToTheCallersLimit(t *testing.T) {
 			t.Errorf("Stringify under limit %d answered %v", limit, env)
 		}
 	}
+}
+
+// Text the parser reads back is bound by the caller's limit as well: a larger
+// limit admits more of it, no limit admits any, and a limit too large to
+// multiply does not turn into a small one.
+func TestJSONToAST_HoldsParsedTextToTheCallersLimit(t *testing.T) {
+	sumNode, callNode, funcNode := parsedTextNodes()
+	for name, tree := range map[string]string{
+		"one piece":              `{"type":"call","call":"f(1` + strings.Repeat("+1", parsedTextFactor*DefaultMaxLength/2) + `)"}`,
+		"values and calls":       orChain(parsedTextFactor+1, sumNode, callNode),
+		"field functions in all": orChain(DefaultMaxLength+1, funcNode),
+	} {
+		t.Run(name, func(t *testing.T) {
+			if code := firstCode(wire(t, Stringify(tree, DefaultMaxLength))); code != string(parser.CodeQueryTooLong) {
+				t.Errorf("under the default limit Stringify answered %q, want %s", code, parser.CodeQueryTooLong)
+			}
+			for _, limit := range []int{2 * DefaultMaxLength, 0, -1, math.MaxInt} {
+				if env := Stringify(tree, limit); env["error"] != nil {
+					t.Errorf("under limit %d Stringify answered %v", limit, env["error"])
+				}
+			}
+		})
+	}
+}
+
+// parsedTextNodes are three nodes that each carry one piece of parsed text as
+// long as the default limit: an arithmetic value, a predicate call, and a
+// function on the left.
+func parsedTextNodes() (sum, call, fieldFunc string) {
+	arithmetic := "1" + strings.Repeat("+1", DefaultMaxLength/2-1) + "+"
+	arithmetic = arithmetic[:DefaultMaxLength-1] + "1"
+	f := "f(" + strings.Repeat("a", DefaultMaxLength-3) + ")"
+	sum = `{"type":"qualifier","op":"=","field":["n"],"value":{"type":"arithmetic","raw":"` + arithmetic + `"}}`
+	call = `{"type":"call","call":"` + f + `"}`
+	fieldFunc = `{"type":"qualifier","op":"=","field":[],"fieldFunc":"` + f + `","value":{"type":"integer","raw":"1"}}`
+	return sum, call, fieldFunc
+}
+
+// orChain is the JSON of count nodes joined by OR, taken from nodes in turn
+// and balanced so the tree stays shallow.
+func orChain(count int, nodes ...string) string {
+	return orChainFrom(0, count, nodes)
+}
+
+func orChainFrom(first, count int, nodes []string) string {
+	if count == 1 {
+		return nodes[first%len(nodes)]
+	}
+	return `{"type":"binary","op":"OR","left":` + orChainFrom(first, count/2, nodes) +
+		`,"right":` + orChainFrom(first+count/2, count-count/2, nodes) + `}`
 }
 
 // A selector binds to the one term before its '@'. A tree whose selector hangs

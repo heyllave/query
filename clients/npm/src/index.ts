@@ -1,15 +1,15 @@
 /**
- * @trazo/query — Trazo query language for the browser and Node (WASM).
+ * @trazo/query — the sift query language for the browser and Node (WASM).
  *
  * This package loads the Go WASM binary and exposes a typed TypeScript API for
- * parsing, validating, stringifying, matching, and evaluating Trazo query
+ * parsing, validating, stringifying, matching, and evaluating sift query
  * expressions.
  *
  * @example
  * ```ts
- * import { loadQuery } from "@trazo/query";
+ * import { loadSift } from "@trazo/query";
  *
- * const q = await loadQuery();
+ * const q = await loadSift();
  * const { result, error } = q.parse("state=draft AND total>50000");
  * if (error) throw new Error(error);
  * console.log(result); // AST object
@@ -24,7 +24,7 @@ import type {
   StringifyResult,
   MatchResult,
   EvalResult,
-  QueryRecord,
+  SiftRecord,
   ParseOptions,
   Completion,
   CompleteOptions,
@@ -54,7 +54,7 @@ export type {
   StringifyResult,
   MatchResult,
   EvalResult,
-  QueryRecord,
+  SiftRecord,
   Visitor,
   ParseOptions,
   Completion,
@@ -104,8 +104,8 @@ declare global {
   }
 }
 
-/** Query API returned by loadQuery(). */
-export interface QueryAPI {
+/** Query API returned by loadSift(). */
+export interface SiftAPI {
   /**
    * Parse a query string into an AST. The last argument is the query length
    * limit in characters (default 256; 0 disables it), or a
@@ -116,7 +116,16 @@ export interface QueryAPI {
   /**
    * Validate an AST against field configurations. `maxLength` bounds the
    * text the tree carries as written (string values, field names), as in
-   * {@link parse}; pass the limit the tree was parsed under.
+   * {@link parse}, and through it the calls and computed values the engine
+   * reads back; pass the limit the tree was parsed under.
+   *
+   * How deeply the tree nests is bounded separately and is **not** affected
+   * by `maxLength`: a posted tree nesting more than 1,500 levels is refused
+   * with the code `nestingTooDeep`. The ceiling is fixed because the stack
+   * it protects does not grow with the limit — and under WASM that stack is
+   * JavaScript's, which cannot be recovered from. A `maxLength` far above
+   * the default can therefore produce a query that {@link parse} accepts and
+   * this refuses; see signadot/sift#35.
    */
   validate(ast: Expression, fields: FieldConfig[], maxLength?: number): ValidateResult;
 
@@ -133,7 +142,7 @@ export interface QueryAPI {
   match(
     q: string,
     fields: FieldConfig[],
-    record: QueryRecord,
+    record: SiftRecord,
     options?: number | ParseOptions
   ): MatchResult;
 
@@ -141,7 +150,7 @@ export interface QueryAPI {
    * Compile a value expression and evaluate it against a record, returning the
    * computed value (number, string, boolean, or list).
    */
-  eval(q: string, fields: FieldConfig[], record: QueryRecord, maxLength?: number): EvalResult;
+  eval(q: string, fields: FieldConfig[], record: SiftRecord, maxLength?: number): EvalResult;
 
   /**
    * Report what can be written at `cursor` in a query that is still being
@@ -237,7 +246,7 @@ const nodeModule = (name: string): Promise<unknown> =>
  * @param source - Where to read query.wasm from (see {@link WasmSource}).
  *                 Defaults to "./query.wasm".
  */
-export async function loadQuery(source: WasmSource = "./query.wasm"): Promise<QueryAPI> {
+export async function loadSift(source: WasmSource = "./query.wasm"): Promise<SiftAPI> {
   await import("./wasm_exec.js");
   const go = new Go();
   const instance = await instantiate(source, go.importObject);
@@ -270,13 +279,13 @@ export async function loadQuery(source: WasmSource = "./query.wasm"): Promise<Qu
     match(
       q: string,
       fields: FieldConfig[],
-      record: QueryRecord,
+      record: SiftRecord,
       options?: number | ParseOptions
     ): MatchResult {
       return queryMatch(q, JSON.stringify(fields), JSON.stringify(record), options);
     },
 
-    eval(q: string, fields: FieldConfig[], record: QueryRecord, maxLength?: number): EvalResult {
+    eval(q: string, fields: FieldConfig[], record: SiftRecord, maxLength?: number): EvalResult {
       return queryEval(q, JSON.stringify(fields), JSON.stringify(record), maxLength);
     },
 

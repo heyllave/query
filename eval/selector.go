@@ -13,13 +13,13 @@ import (
 //   - items@last        → same (distinct AST node for codegen, matcher is identical)
 //   - items@(inner)     → at least one element of the slice satisfies inner
 //
-// Elements may be map[string]any or structs with `query:"..."` tags.
-func compileSelector(e *ast.SelectorExpr, funcs FuncRegistry) matcher {
+// Elements may be map[string]any or structs with `sift:"..."` tags.
+func compileSelector(e *ast.SelectorExpr, funcs FuncRegistry, days *dayFields) matcher {
 	field, ok := selectorBaseField(e.Base)
 	if !ok {
 		// Unsupported base (e.g., nested selector or group): fall back to
 		// evaluating the base alone so we don't silently succeed.
-		return compileMatcher(e.Base, funcs)
+		return compileMatcher(e.Base, funcs, days)
 	}
 
 	// @first / @last: the slice exists and has at least one element.
@@ -41,7 +41,9 @@ func compileSelector(e *ast.SelectorExpr, funcs FuncRegistry) matcher {
 	if e.Inner == nil {
 		return func(func(string) (any, bool)) bool { return false }
 	}
-	inner := compileMatcher(e.Inner, funcs)
+	// The condition inside reads an element's fields, a namespace of its
+	// own, so it gets the element scope rather than the record's.
+	inner := compileMatcher(e.Inner, funcs, days.scope(field))
 
 	// Selector mode:
 	//   "all"  → every element must satisfy
@@ -108,6 +110,11 @@ func toSlice(v any) ([]any, bool) {
 	if s, ok := v.([]any); ok {
 		return s, true
 	}
+	if _, ok := v.([]byte); ok {
+		// A byte slice is text, not a list of numbers: len() counts its
+		// characters and contains() tests a substring, the same as a string.
+		return nil, false
+	}
 	rv := reflect.ValueOf(v)
 	if rv.Kind() != reflect.Slice && rv.Kind() != reflect.Array {
 		return nil, false
@@ -122,7 +129,7 @@ func toSlice(v any) ([]any, bool) {
 // elementAccessor returns a field accessor for a single slice element.
 //
 // map[string]any: direct key lookup.
-// Struct: resolves fields via `query:"..."` tags (same contract as StructAccessor).
+// Struct: resolves fields via `sift:"..."` tags (same contract as StructAccessor).
 // Other: accessor always returns (nil, false).
 func elementAccessor(elem any) func(string) (any, bool) {
 	if m, ok := elem.(map[string]any); ok {
