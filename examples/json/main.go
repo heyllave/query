@@ -15,7 +15,7 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/heyllave/query"
+	sift "github.com/heyllave/query"
 	"github.com/heyllave/query/ast"
 	"github.com/heyllave/query/token"
 )
