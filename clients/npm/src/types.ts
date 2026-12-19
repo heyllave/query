@@ -236,6 +236,22 @@ export interface ParseError {
    * branch on `code`.
    */
   hint?: string;
+  /**
+   * A replacement the engine has checked. `offset` and `length` use the same
+   * byte positions as this error. Absent when the hint is only advice, and
+   * never present for a span that is outside the query or splits a character.
+   */
+  fix?: QueryEdit;
+}
+
+/** A proven replacement of one span of the query. */
+export interface QueryEdit {
+  offset: number;
+  length: number;
+  /** The exact bytes to write over `[offset, offset + length)`. */
+  text: string;
+  /** `text` with surrounding space removed, for a short name. */
+  label: string;
 }
 
 /** A stable machine identifier for a validation failure, matching Go's ErrorKind.Code. */
@@ -267,6 +283,11 @@ export interface ValidationError {
    * nothing to suggest. It names only fields the config would accept.
    */
   hint?: string;
+  /**
+   * The field name to write when `hint` names one declared field. The span
+   * is bytes of the query and is present only when those bytes are `field`.
+   */
+  fix?: QueryEdit;
 }
 
 /** Result from parse operations. */

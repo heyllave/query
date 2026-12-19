@@ -62,6 +62,19 @@ type Error struct {
 	// versions; branch on Kind, not on Hint. It names only fields the
 	// validator would accept, so it reveals nothing a restriction hides.
 	Hint string
+	// Fix replaces the unknown field name when Hint is exactly the
+	// suggestion of one declared field. Offset is the failure's offset and
+	// Length is the byte length of Field. A host still has to check that
+	// those bytes are the field name before writing Text.
+	Fix *Edit
+}
+
+// Edit is the field name a typo should become.
+type Edit struct {
+	Offset int
+	Length int
+	Text   string
+	Label  string
 }
 
 // Error implements the error interface. The hint, when there is one, follows
@@ -1124,6 +1137,11 @@ func (v *Validator) addHinted(hint func() string, kind ErrorKind, pos token.Posi
 	}
 	if hint != nil && len(v.errors) < maxHinted {
 		e.Hint = hint()
+		if kind == ErrFieldNotFound {
+			if near, ok := suggestedField(e.Hint, field); ok {
+				e.Fix = &Edit{Offset: pos.Offset, Length: len(field), Text: near, Label: near}
+			}
+		}
 	}
 	v.errors = append(v.errors, e)
 }

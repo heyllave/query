@@ -97,6 +97,25 @@ func (v *Validator) namedFieldHint(name, fn string, usable []string) string {
 	return fmt.Sprintf("did you mean %q?", near)
 }
 
+// suggestedField is the one field a hint names, and only when the hint is
+// exactly `did you mean "total"?`. The longer form that also explains
+// quoting, and the arithmetic form, stay advice: reading the sentence that
+// was already built avoids a second pass over the declared fields.
+func suggestedField(hint, field string) (string, bool) {
+	if field == "" {
+		return "", false
+	}
+	const prefix = "did you mean "
+	if !strings.HasPrefix(hint, prefix) || !strings.HasSuffix(hint, "?") {
+		return "", false
+	}
+	near, err := strconv.Unquote(hint[len(prefix) : len(hint)-1])
+	if err != nil || near == "" || near == field {
+		return "", false
+	}
+	return near, true
+}
+
 // nearField suggests the usable field name closest to name. For a dotted
 // name it corrects the first segment and keeps the rest (lables.team).
 func (v *Validator) nearField(name string, usable []string) string {

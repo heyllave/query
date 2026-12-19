@@ -37,6 +37,29 @@ func runHintCases(t *testing.T, cases []hintCase, parse func(string, int) error)
 	}
 }
 
+func TestParse_FixReplacesTheDoubledEquals(t *testing.T) {
+	const query = "state==draft"
+	_, err := Parse(query, 0)
+	errs := Errors(err)
+	if len(errs) == 0 || errs[0].Fix == nil {
+		t.Fatalf("Parse(%q) fix = %v, want a replacement", query, errs)
+	}
+	fix := errs[0].Fix
+	if fix.Text != "=" || fix.Label != "=" {
+		t.Fatalf("fix text = %q label = %q, want =", fix.Text, fix.Label)
+	}
+	if fix.Offset < 0 || fix.Offset+fix.Length > len(query) {
+		t.Fatalf("fix span %d+%d is outside %q", fix.Offset, fix.Length, query)
+	}
+	rewritten := query[:fix.Offset] + fix.Text + query[fix.Offset+fix.Length:]
+	if rewritten != "state=draft" {
+		t.Fatalf("applying the fix produced %q", rewritten)
+	}
+	if _, err := Parse(rewritten, 0); err != nil {
+		t.Fatalf("the corrected query %q did not parse: %v", rewritten, err)
+	}
+}
+
 func TestParse_Hints(t *testing.T) {
 	parse := func(q string, n int) error {
 		_, err := Parse(q, n)
