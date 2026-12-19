@@ -53,7 +53,7 @@ func Parse(query string, maxLength int) Envelope {
 func ParseWith(query string, o Options) Envelope {
 	expr, err := parser.ParseWith(query, o)
 	if err != nil {
-		return parseFailure(err)
+		return parseFailure(query, err)
 	}
 	return ok(AstToJSON(expr))
 }
@@ -101,14 +101,14 @@ func ParseAndValidate(query, fieldsJSON string, maxLength int) Envelope {
 func ParseAndValidateWith(query, fieldsJSON string, o Options) Envelope {
 	expr, err := parser.ParseWith(query, o)
 	if err != nil {
-		return parseFailure(err)
+		return parseFailure(query, err)
 	}
 	fields, err := ParseFields(fieldsJSON)
 	if err != nil {
 		return Fail(err.Error())
 	}
 	if err := validate.New(fields).Validate(expr); err != nil {
-		return compileFailure(err)
+		return compileFailure(query, err)
 	}
 	return ok(AstToJSON(expr))
 }
@@ -127,7 +127,7 @@ func MatchWith(query, fieldsJSON, recordJSON string, o Options) Envelope {
 	}
 	prog, err := eval.Compile(query, fields, eval.WithParseConfig(o))
 	if err != nil {
-		return compileFailure(err)
+		return compileFailure(query, err)
 	}
 	return ok(prog.Match(record))
 }
@@ -141,7 +141,7 @@ func Eval(query, fieldsJSON, recordJSON string, maxLength int) Envelope {
 	}
 	prog, err := eval.CompileValue(query, fields, eval.WithMaxLength(maxLength))
 	if err != nil {
-		return compileFailure(err)
+		return compileFailure(query, err)
 	}
 	v, err := prog.Eval(record)
 	if err != nil {
@@ -169,7 +169,7 @@ func decodeInputs(fieldsJSON, recordJSON string) ([]validate.FieldConfig, map[st
 // parser refused (oversized text, an unreadable fieldFunc) is listed under
 // "errors" with its code.
 func astFailure(err error) Envelope {
-	env := parseFailure(err)
+	env := parseFailure("", err)
 	env["error"] = "invalid AST: " + err.Error()
 	return env
 }
@@ -177,7 +177,7 @@ func astFailure(err error) Envelope {
 // parseFailure reports a parse failure: "error" is the joined message and
 // "errors" lists each failure as {code, kind, message, offset, length}. A
 // failure that is not a parse error reports its message alone.
-func parseFailure(err error) Envelope {
+func parseFailure(query string, err error) Envelope {
 	env := Fail(err.Error())
 	parsed := parser.Errors(err)
 	if len(parsed) == 0 {
@@ -195,6 +195,11 @@ func parseFailure(err error) Envelope {
 		if e.Hint != "" {
 			list[i]["hint"] = e.Hint
 		}
+		if e.Fix != nil {
+			if fix := fixPayload(query, e.Fix.Offset, e.Fix.Length, e.Fix.Text, e.Fix.Label, ""); fix != nil {
+				list[i]["fix"] = fix
+			}
+		}
 	}
 	env["errors"] = list
 	return env
@@ -202,9 +207,9 @@ func parseFailure(err error) Envelope {
 
 // compileFailure reports a query that failed to parse or to validate, with
 // whichever coded list the failure carries.
-func compileFailure(err error) Envelope {
-	env := parseFailure(err)
-	if list := ValidationErrors(err); len(list) > 0 {
+func compileFailure(query string, err error) Envelope {
+	env := parseFailure(query, err)
+	if list := validationErrors(query, err); len(list) > 0 {
 		env["validationErrors"] = list
 	}
 	return env

@@ -35,6 +35,40 @@ func validationErrors(t *testing.T, v *Validator, query string) ErrorList {
 	return list
 }
 
+func TestValidate_FixReplacesAMisspeltField(t *testing.T) {
+	const query = "totl>5"
+	list := validationErrors(t, New(hintFields), query)
+	if len(list) == 0 || list[0].Fix == nil {
+		t.Fatalf("Validate(%q) fix = %v, want the field total", query, list)
+	}
+	fix := list[0].Fix
+	if fix.Text != "total" || fix.Label != "total" || fix.Length != len("totl") {
+		t.Fatalf("fix = %+v, want total over totl", fix)
+	}
+	if query[fix.Offset:fix.Offset+fix.Length] != "totl" {
+		t.Fatalf("fix does not sit on the unknown field: %q", query[fix.Offset:fix.Offset+fix.Length])
+	}
+	rewritten := query[:fix.Offset] + fix.Text + query[fix.Offset+fix.Length:]
+	if _, err := parser.Parse(rewritten, 0); err != nil {
+		t.Fatalf("corrected query %q did not parse: %v", rewritten, err)
+	}
+	if err := New(hintFields).Validate(mustParse(t, rewritten)); err != nil {
+		t.Fatalf("corrected query %q did not validate: %v", rewritten, err)
+	}
+}
+
+func TestValidate_FixStaysOffAdviceThatIsNotOneField(t *testing.T) {
+	for _, query := range []string{"lower(anme)=x", "total-base>3"} {
+		list := validationErrors(t, New(hintFields), query)
+		if len(list) == 0 || list[0].Hint == "" {
+			t.Fatalf("Validate(%q) hint = %v, want advice", query, list)
+		}
+		if list[0].Fix != nil {
+			t.Fatalf("Validate(%q) fix = %+v, want none", query, list[0].Fix)
+		}
+	}
+}
+
 func TestValidate_Hints(t *testing.T) {
 	tests := []struct {
 		name  string

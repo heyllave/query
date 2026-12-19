@@ -110,6 +110,20 @@ type Error struct {
 	// English prose for a person, may be empty, and may be reworded between
 	// versions; branch on Code, not on Hint.
 	Hint string
+	// Fix is a replacement the parser has checked: writing Text over the
+	// bytes [Offset, Offset+Length) removes this failure. It is nil when
+	// the hint is only advice. Offsets are bytes, the same unit as Position.
+	Fix *Edit
+}
+
+// Edit is one proven replacement in the query that failed.
+type Edit struct {
+	Offset int
+	Length int
+	Text   string
+	// Label is Text with surrounding space removed, so a host can name the
+	// suggestion without quoting the padding the grammar needs.
+	Label string
 }
 
 // Error implements the error interface. The hint, when there is one, follows

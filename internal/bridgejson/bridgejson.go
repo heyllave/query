@@ -764,6 +764,10 @@ func knownOp(op validate.Op) bool {
 // its own wording from, the span to underline, and the field and operator the
 // failure is about. It is empty when err carries no validation failure.
 func ValidationErrors(err error) []map[string]any {
+	return validationErrors("", err)
+}
+
+func validationErrors(query string, err error) []map[string]any {
 	var list validate.ErrorList
 	if !errors.As(err, &list) {
 		var single *validate.Error
@@ -785,6 +789,33 @@ func ValidationErrors(err error) []map[string]any {
 		if e.Hint != "" {
 			out[i]["hint"] = e.Hint
 		}
+		if e.Fix != nil {
+			if fix := fixPayload(query, e.Fix.Offset, e.Fix.Length, e.Fix.Text, e.Fix.Label, e.Field); fix != nil {
+				out[i]["fix"] = fix
+			}
+		}
 	}
 	return out
+}
+
+// fixPayload is the edit a client can apply, or nil when the span is not a
+// range of whole characters in query. mustEqual, when set, is the text the
+// span has to be: a field correction that does not sit on that field is dropped.
+func fixPayload(query string, offset, length int, text, label, mustEqual string) map[string]any {
+	if text == "" || label == "" || offset < 0 || length < 0 || offset+length > len(query) {
+		return nil
+	}
+	span := query[offset : offset+length]
+	if !utf8.ValidString(query[:offset]) || !utf8.ValidString(span) {
+		return nil
+	}
+	if mustEqual != "" && span != mustEqual {
+		return nil
+	}
+	return map[string]any{
+		"offset": offset,
+		"length": length,
+		"text":   text,
+		"label":  label,
+	}
 }

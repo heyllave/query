@@ -41,6 +41,7 @@ func annotate(input string, err error, value bool, cfg Config) error {
 		}
 		if e.Hint == "" {
 			e.Hint = hintFor(q, e)
+			e.Fix = q.fix
 		}
 		wholeTerm(q, e)
 	}
@@ -162,6 +163,9 @@ type query struct {
 	cfg       Config
 	words     []word
 	scanned   bool
+	// fix is the edit behind the hint just built. hintFor clears it, and a
+	// rewrite stores one only when that rewrite is the hint it returns.
+	fix *Edit
 }
 
 // word is one bare word of the query, outside quotes and brackets.
@@ -320,6 +324,7 @@ var sqlCodes = map[Code]bool{
 }
 
 func hintFor(q *query, e *Error) string {
+	q.fix = nil
 	off := e.Position.Offset
 	if off < 0 || off > len(q.input) {
 		return ""
@@ -499,15 +504,35 @@ func (c context) betweenBefore(words []word, i int) bool {
 
 // fixed is the query with input[start:end] replaced by repl, when that makes
 // it a valid condition, and "" otherwise. A hint that can show the writer's
-// own query corrected says more than a generic example.
-func (c context) fixed(start, end int, repl string) string {
+// own query corrected says more than a generic example. The edit is set only
+// by [accept], and only for a rewrite the hint actually returns.
+func (c context) fixed(start, end int, repl string) (string, *Edit) {
 	if start < 0 || end > len(c.input) || start > end {
-		return ""
+		return "", nil
 	}
-	if q := c.input[:start] + repl + c.input[end:]; c.parses(q) {
-		return q
+	span := c.input[start:end]
+	if span == repl || !utf8.ValidString(c.input[:start]) || !utf8.ValidString(span) {
+		return "", nil
 	}
-	return ""
+	rewritten := c.input[:start] + repl + c.input[end:]
+	if !c.parses(rewritten) {
+		return "", nil
+	}
+	label := strings.TrimSpace(repl)
+	if label == "" {
+		label = repl
+	}
+	return rewritten, &Edit{Offset: start, Length: end - start, Text: repl, Label: label}
+}
+
+// accept returns rewritten and remembers its edit. A caller that discards
+// the rewrite must clear query.fix, or the next hint would offer an edit
+// the message does not stand behind.
+func (c context) accept(rewritten string, edit *Edit) string {
+	if rewritten != "" && edit != nil {
+		c.fix = edit
+	}
+	return rewritten
 }
 
 const hintQuoteText = "to search for the text, put it in quotes: "
@@ -540,7 +565,7 @@ func (c context) quotedTerm() string {
 		return ""
 	}
 	quoted := `"` + word + `"`
-	if c.fixed(start, end, quoted) == "" {
+	if c.accept(c.fixed(start, end, quoted)) == "" {
 		return ""
 	}
 	return quoted
@@ -568,7 +593,7 @@ func (c context) connective(word, example string) string {
 	for end < len(c.input) && (c.input[end] == ' ' || c.input[end] == '\t') {
 		end++
 	}
-	if q := c.fixed(start, end, " "+word+" "); q != "" {
+	if q := c.accept(c.fixed(start, end, " "+word+" ")); q != "" {
 		return fmt.Sprintf("join conditions with %s: %s", word, q)
 	}
 	return fmt.Sprintf("join conditions with %s: %s", word, example)
@@ -591,7 +616,8 @@ func (c context) unexpectedChar(value bool) string {
 			return "write != with no space"
 		}
 		startsTerm := c.off == 0 || c.input[c.off-1] == ' ' || c.input[c.off-1] == '('
-		if q := c.fixed(c.off, c.off+1, "NOT "); q != "" && startsTerm {
+		if q, edit := c.fixed(c.off, c.off+1, "NOT "); q != "" && startsTerm {
+			c.fix = edit
 			return "negate a condition with NOT: " + q
 		}
 		return "negate a condition with NOT, or compare with !=: NOT state=draft, state!=draft"
@@ -678,7 +704,7 @@ func (c context) doubledOperator() string {
 	// with is the hint followed by the writer's query with both characters
 	// replaced by op, when that query is valid.
 	with := func(hint, op string) string {
-		if q := c.fixed(len(c.before)-1, c.off+1, op); q != "" {
+		if q := c.accept(c.fixed(len(c.before)-1, c.off+1, op)); q != "" {
 			return hint + ": " + q
 		}
 		return hint
@@ -965,8 +991,11 @@ func (c context) expectedSelector() string {
 	if near := nearest.Match(word, selectors); near != "" {
 		return fmt.Sprintf("did you mean @%s?", near)
 	}
-	if quoted := c.quotedTerm(); quoted != "" && strings.Contains(c.rest, ".") {
-		return "@ asks something of a list: tags@first; " + hintQuoteText + quoted
+	if quoted := c.quotedTerm(); quoted != "" {
+		if strings.Contains(c.rest, ".") {
+			return "@ asks something of a list: tags@first; " + hintQuoteText + quoted
+		}
+		c.fix = nil
 	}
 	return "a selector is one of first, last, any(...), all(...) or none(...)"
 }
@@ -987,7 +1016,7 @@ func (c context) betweenAsRange(between word) string {
 	if lo == "" || hi == "" || !strings.EqualFold(and, "AND") {
 		return ""
 	}
-	return c.fixed(fieldStart, afterHi, field+":"+lo+".."+hi)
+	return c.accept(c.fixed(fieldStart, afterHi, field+":"+lo+".."+hi))
 }
 
 // nextRun returns the run of non-space characters that starts at or after

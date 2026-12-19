@@ -29,7 +29,7 @@ import type {
 /**
  * What every coded entry of a failure carries, in either list:
  * internal/bridgejson/api.go parseFailure and bridgejson.go ValidationErrors
- * write the same four keys, and add "hint" only when there is one.
+ * write the same four keys, and add "hint" or "fix" only when there is one.
  */
 export interface BridgeIssue {
   code: string;
